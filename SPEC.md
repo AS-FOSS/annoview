@@ -32,8 +32,8 @@ A line starting with "Differs" records a deliberate gap and its reason.
 
 - [x] Window content is image plus the 256-color column plus header plus toolbar, nothing else.
 - [x] Image logical size is `ceil(px / monitor scale)`.
-- [x] Window is capped at 96% of monitor width and 92% of monitor height.
-- [x] One-time correction after the first allocation when the chrome estimate was short and the window was not capped.
+- [x] Window opens at least 60% of monitor width and 60% of monitor height, and is capped at 96% of width and 92% of height. Larger images get a window that fits them, up to the cap.
+- [x] One-time correction after the first allocation after opening, when the chrome estimate was short and the window was not capped. It never runs on later navigation or user resizes.
 - [x] Minimum width is the larger of the toolbar width and `min(header width, 520)`.
 - [x] Title is the file name, or `Untitled`, with `• ` in the header while dirty.
 - [x] Header: File menu, undo and redo buttons, zoom button on the right.
@@ -147,6 +147,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 ## Viewer (new)
 
 - [x] Right arrow and Page Down open the next image in the folder. Left arrow and Page Up open the previous.
+- [x] Next, previous and the image after Trash never change the window size, whether it was set by hand, maximized or fullscreen. The new image is fitted and centered in the existing window, never above actual size.
 - [x] Arrow keys are ignored while a selection exists or text is being edited. Page keys always work.
 - [x] Order is the order GNOME Files shows for the folder, wrapping at both ends. The folder metadata keys `metadata::nautilus-icon-view-sort-by` and `metadata::nautilus-icon-view-sort-reversed` win. Without them the `org.gnome.nautilus.preferences` keys `default-sort-order` and `default-sort-in-reverse-order` apply. The Downloads folder defaults to date modified, reversed.
 - [x] Sort keys: name, size, type, date_modified, date_accessed, date_created. Other keys, a missing schema, missing metadata or a missing gvfs module give name order, ascending. Names compare with the GLib filename collation key, as in Files.

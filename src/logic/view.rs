@@ -55,17 +55,25 @@ pub fn frame_dt(now: f64, last: f64) -> f64 {
     }
 }
 
-/// Initial window size in logical pixels: image plus chrome, capped to 96% by 92% of the monitor.
-/// Returns (width, height, capped).
+/// Smallest opening window as a share of the monitor.
+pub const MIN_WINDOW_W_FRAC: f64 = 0.60;
+pub const MIN_WINDOW_H_FRAC: f64 = 0.60;
+/// Largest opening window as a share of the monitor.
+pub const MAX_WINDOW_W_FRAC: f64 = 0.96;
+pub const MAX_WINDOW_H_FRAC: f64 = 0.92;
+
+/// Initial window size in logical pixels: image plus chrome, at least 60% by 60% and at most
+/// 96% by 92% of the monitor. Returns (width, height, capped).
 #[allow(clippy::too_many_arguments)]
 pub fn window_size(
     iw: i32, ih: i32, dev: f64, side: i32, chrome_h: i32, min_w: i32, mon_w: i32, mon_h: i32,
 ) -> (i32, i32, bool) {
     let lw = (iw as f64 / dev).ceil() as i32;
     let lh = (ih as f64 / dev).ceil() as i32;
-    let w = (side + lw).max(min_w);
-    let h = chrome_h + lh;
-    let (cw, ch) = ((mon_w as f64 * 0.96) as i32, (mon_h as f64 * 0.92) as i32);
+    let (mw, mh) = ((mon_w as f64 * MIN_WINDOW_W_FRAC) as i32, (mon_h as f64 * MIN_WINDOW_H_FRAC) as i32);
+    let w = (side + lw).max(min_w).max(mw);
+    let h = (chrome_h + lh).max(mh);
+    let (cw, ch) = ((mon_w as f64 * MAX_WINDOW_W_FRAC) as i32, (mon_h as f64 * MAX_WINDOW_H_FRAC) as i32);
     (w.min(cw), h.min(ch), w > cw || h > ch)
 }
 
@@ -138,12 +146,30 @@ mod tests {
     }
 
     #[test]
-    fn window_fits_image_or_is_capped() {
-        // 1000x500 image at scale 2: 500x250 plus 29 side and 90 chrome.
-        assert_eq!(window_size(1000, 500, 2.0, 39, 90, 300, 1920, 1080), (539, 340, false));
-        let (w, h, capped) = window_size(5000, 4000, 1.0, 39, 90, 300, 1920, 1080);
-        assert_eq!((w, h, capped), (1843, 993, true));
-        // Narrow image: the toolbar sets the minimum width.
-        assert_eq!(window_size(100, 100, 1.0, 39, 90, 400, 1920, 1080).0, 400);
+    fn window_has_a_minimum_of_60_percent_of_the_monitor() {
+        // 1920x1080: minimum 1152x648, cap 1843x993.
+        assert_eq!(window_size(100, 100, 1.0, 39, 90, 300, 1920, 1080), (1152, 648, false));
+        // At scale 2 a 1000x500 image is 500x250 logical, still below the minimum.
+        assert_eq!(window_size(1000, 500, 2.0, 39, 90, 300, 1920, 1080), (1152, 648, false));
+        // The toolbar can need more than the minimum width.
+        assert_eq!(window_size(100, 100, 1.0, 39, 90, 1400, 1920, 1080), (1400, 648, false));
+    }
+
+    #[test]
+    fn window_grows_to_fit_an_image_between_minimum_and_cap() {
+        assert_eq!(window_size(1300, 700, 1.0, 39, 90, 300, 1920, 1080), (1339, 790, false));
+        // 3000x1800 at scale 2 is 1500x900 logical.
+        assert_eq!(window_size(3000, 1800, 2.0, 39, 90, 300, 1920, 1080), (1539, 990, false));
+    }
+
+    #[test]
+    fn window_is_capped_for_large_images() {
+        assert_eq!(window_size(5000, 4000, 1.0, 39, 90, 300, 1920, 1080), (1843, 993, true));
+    }
+
+    #[test]
+    fn one_small_and_one_large_dimension() {
+        assert_eq!(window_size(5000, 100, 1.0, 39, 90, 300, 1920, 1080), (1843, 648, true));
+        assert_eq!(window_size(100, 4000, 1.0, 39, 90, 300, 1920, 1080), (1152, 993, true));
     }
 }

@@ -14,6 +14,8 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ### Changed
 
+- Next, previous and the image after Trash keep the window size and position. The new image is fitted inside the window.
+- The window opens at least 60% of the monitor width and height.
 - Renamed the app from Shotnote to Annoview. The binary is `annoview`, the app ID is `io.github.sadigaxund.Annoview`, and the desktop file and icon use that ID.
 - Settings moved to `~/.config/annoview/settings.json`. Move the old `~/.config/shotnote/` folder by hand.
 - `SHOTNOTE_TIMING`, `SHOTNOTE_DUMP` and `SHOTNOTE_SCRIPT` are now `ANNOVIEW_TIMING`, `ANNOVIEW_DUMP` and `ANNOVIEW_SCRIPT`.

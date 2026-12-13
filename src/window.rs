@@ -194,7 +194,7 @@ impl Win {
         });
         *palette_ref.borrow_mut() = Some(win.clone());
         win.wire();
-        win.fit_window_to_image();
+        win.set_initial_size();
         win
     }
 
@@ -352,7 +352,8 @@ impl Win {
     }
 
     // ---- sizing
-    fn fit_window_to_image(&self) {
+    /// Sets the opening size once. Later images are fitted inside the window, never the reverse.
+    fn set_initial_size(&self) {
         let (iw, ih) = self.canvas.img_size();
         let v = gtk::Orientation::Vertical;
         let hz = gtk::Orientation::Horizontal;
@@ -360,11 +361,11 @@ impl Win {
         let min_w = self.toolbar.measure(hz, -1).1.max(self.header.measure(hz, -1).1.min(520));
         let (w, h, capped) = view::window_size(iw, ih, self.dev, PAL_W + 10 + 1, chrome_h, min_w, self.mon.0, self.mon.1);
         self.capped.set(capped);
-        self.corrected.set(false);
         self.size.set((w, h));
         self.window.set_default_size(w, h);
     }
 
+    /// One correction, for the first allocation after opening only.
     fn on_canvas_size(&self, w: i32, h: i32) {
         if self.corrected.replace(true) || self.capped.get() {
             return;
@@ -1056,9 +1057,6 @@ impl Win {
                 *self.path.borrow_mut() = Some(p.to_path_buf());
                 self.owned.set(false);
                 self.update_title();
-                if !self.window.is_fullscreen() && !self.window.is_maximized() {
-                    self.fit_window_to_image();
-                }
             }
             Err(e) => self.toast(&format!("Could not open {}: {e}", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()))),
         }
