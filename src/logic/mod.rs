@@ -2,6 +2,7 @@
 
 pub mod folder;
 pub mod history;
+pub mod line;
 pub mod naming;
 pub mod palette;
 pub mod pixels;

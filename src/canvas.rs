@@ -1,5 +1,6 @@
 //! The editing canvas widget: GPU image, per-frame overlay, input, history and text entry.
 
+use crate::logic::line;
 use crate::logic::history::{History, Op, Patch, MAX_UNDO_BYTES};
 use crate::logic::pixels::{self, Xform};
 use crate::logic::view;
@@ -246,7 +247,8 @@ impl Canvas {
         let w = self.downgrade();
         g.connect_drag_update(move |g, dx, dy| {
             if let Some(c) = w.upgrade() {
-                c.drag_update(dx, dy, g.current_event_state().contains(gdk::ModifierType::SHIFT_MASK));
+                let st = g.current_event_state();
+                c.drag_update(dx, dy, st.contains(gdk::ModifierType::SHIFT_MASK), st.contains(gdk::ModifierType::CONTROL_MASK));
             }
         });
         let w = self.downgrade();
@@ -814,6 +816,26 @@ impl Canvas {
         let _ = cr.paint();
     }
 
+    /// Dashed guide through both points of a live line, clipped to the widget. Screen space, 1 px wide.
+    fn draw_guide(cr: &Context, s: &State, it: &Item, w: f64, h: f64) {
+        let to_s = |p: (f64, f64)| (s.ox + p.0 * s.scale, s.oy + p.1 * s.scale);
+        let Some((a, b)) = line::clip_line(to_s(it.p0), to_s(it.p1), (0.0, 0.0, w, h)) else {
+            return;
+        };
+        let exact = line::on_axis(it.p0, it.p1);
+        cr.set_line_width(1.0);
+        let dark = if exact { (0.21, 0.52, 0.89, 0.9) } else { (0.0, 0.0, 0.0, 0.5) };
+        let light = (1.0, 1.0, 1.0, if exact { 0.6 } else { 0.5 });
+        for (col, off) in [(dark, 0.0), (light, 4.0)] {
+            cr.set_source_rgba(col.0, col.1, col.2, col.3);
+            cr.set_dash(&[4.0, 4.0], off);
+            cr.move_to(a.0, a.1);
+            cr.line_to(b.0, b.1);
+            let _ = cr.stroke();
+        }
+        cr.set_dash(&[], 0.0);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_overlay(&self, s: &State, snap: &gtk::Snapshot, w: f64, h: f64, ox: f64, oy: f64, hl_live: bool) {
         let live_item = s.item.as_ref().filter(|_| !hl_live);
@@ -822,6 +844,9 @@ impl Canvas {
             return;
         }
         let cr = snap.append_cairo(&rect(0.0, 0.0, w, h));
+        if let Some(it) = live_item.filter(|it| it.kind == Tool::Line) {
+            Self::draw_guide(&cr, s, it, w, h);
+        }
         let _ = cr.save();
         self.image_space(&cr, s, ox, oy);
         if let Some(it) = live_item {
@@ -929,7 +954,7 @@ impl Canvas {
         }
     }
 
-    fn drag_update(&self, dx: f64, dy: f64, shift: bool) {
+    fn drag_update(&self, dx: f64, dy: f64, shift: bool, ctrl: bool) {
         if self.st().panning {
             self.drag_update_pan(dx, dy);
             return;
@@ -961,6 +986,11 @@ impl Canvas {
                             let m = (px - x0).abs().max((py - y0).abs());
                             qx = x0 + m.copysign(px - x0);
                             qy = y0 + m.copysign(py - y0);
+                        }
+                    } else if it.kind == Tool::Line && !ctrl {
+                        let min = line::SNAP_MIN_PX / scale;
+                        if let Some(q) = line::soft_snap((x0, y0), (px, py), min, line::SNAP_TOL_DEG) {
+                            (qx, qy) = q;
                         }
                     }
                     it.p1 = (qx, qy);
@@ -1225,8 +1255,27 @@ impl Canvas {
         self.drag_begin(x0, y0, ctrl);
         for p in &pts[1..] {
             let (x, y) = to_w(*p);
-            self.drag_update(x - x0, y - y0, shift);
+            self.drag_update(x - x0, y - y0, shift, ctrl);
         }
+        self.drag_end();
+    }
+
+    /// Like `test_drag` but leaves the drag open, so the live state can be captured.
+    pub fn test_drag_hold(&self, pts: &[(f64, f64)], ctrl: bool, shift: bool) {
+        let to_w = |p: (f64, f64)| {
+            let s = self.st();
+            (s.ox + p.0 * s.scale, s.oy + p.1 * s.scale)
+        };
+        let (x0, y0) = to_w(pts[0]);
+        self.drag_begin(x0, y0, ctrl);
+        for p in &pts[1..] {
+            let (x, y) = to_w(*p);
+            self.drag_update(x - x0, y - y0, shift, ctrl);
+        }
+    }
+
+    /// Ends a drag left open by `test_drag_hold`.
+    pub fn test_release(&self) {
         self.drag_end();
     }
 

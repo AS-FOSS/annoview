@@ -80,6 +80,8 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Line, rectangle, ellipse, triangle: drag from corner to corner, stroke width is shape size, optional fill with the same color.
 - [x] A shape with identical start and end is discarded.
 - [x] Shift on rectangle, ellipse and triangle makes the box square. Shift on line snaps to 45 degree steps.
+- [x] A line drag soft-snaps to horizontal, vertical and 45 degree diagonal within 4 degrees, except for drags under 8 screen px. The end point is the pointer projected onto the axis. Ctrl turns soft snapping off. Shift still snaps to the nearest 45 degree step.
+- [x] While a line is dragged, a dashed guide runs through both points across the whole canvas. It is 1 logical px wide at any zoom, turns blue when the line is on an axis or diagonal, and is never part of the image. It disappears on release.
 - [x] Text: key `t` or the button. Click places a box. Enter commits, Shift+Enter adds a newline, Escape cancels.
 - [x] The text box grows live with the content, font family, size and bold. It has a dashed blue outline.
 - [x] Clicking elsewhere while typing commits the text. Blank text is dropped.

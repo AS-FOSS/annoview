@@ -53,6 +53,7 @@ Settings are kept in `~/.config/annoview/settings.json`.
 | `L` `R` `E` or `O` `G` | Line, rectangle, ellipse, triangle |
 | `I` | Pick a color from the image |
 | `Shift` while drawing | Square, circle or 45 degree line |
+| `Ctrl` while drawing a line | Turn off snapping to horizontal, vertical and diagonal |
 | `Enter`, `Shift+Enter`, `Esc` | Place text, new line, cancel |
 | `Delete` | Remove the selection |
 | `Ctrl+drag` in a selection | Copy it |

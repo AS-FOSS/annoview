@@ -6,6 +6,11 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ## [Unreleased]
 
+### Added
+
+- The line tool snaps to horizontal, vertical and 45 degree diagonal within 4 degrees. Hold Ctrl to draw freely.
+- A dashed guide through the line shows what it lines up with while you drag. It turns blue on a snapped axis and is never saved.
+
 ### Changed
 
 - Renamed the app from Shotnote to Annoview. The binary is `annoview`, the app ID is `io.github.sadigaxund.Annoview`, and the desktop file and icon use that ID.

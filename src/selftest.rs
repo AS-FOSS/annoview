@@ -54,6 +54,12 @@ fn exec(win: &Rc<Win>, line: &str) -> u64 {
             let shift = parts.contains(&"shift");
             c.test_drag(&parse_pts(&parts[1..]), ctrl, shift);
         }
+        Some("hold") => {
+            let ctrl = parts.contains(&"ctrl");
+            let shift = parts.contains(&"shift");
+            c.test_drag_hold(&parse_pts(&parts[1..]), ctrl, shift);
+        }
+        Some("release") => c.test_release(),
         Some("text") => {
             let p = parse_pts(&parts[1..2])[0];
             c.test_text(p, &parts[2..].join(" ").replace("\\n", "\n"));
