@@ -7,8 +7,8 @@ pub const SNAP_MIN_PX: f64 = 8.0;
 
 /// Snaps the end point `p` of a line starting at `p0` to the nearest multiple of 45 degrees.
 /// Returns the new end point, or `None` when the angle is outside `tol_deg` or the drag is
-/// shorter than `min_len`. The pointer is projected onto the axis, so horizontal and vertical
-/// results have exactly equal coordinates and diagonals have exactly equal offsets.
+/// shorter than `min_len`. The pointer is projected onto the axis. Horizontal and vertical results
+/// have exactly equal coordinates. Diagonal offsets are equal up to float rounding of the sum.
 pub fn soft_snap(p0: (f64, f64), p: (f64, f64), min_len: f64, tol_deg: f64) -> Option<(f64, f64)> {
     let (dx, dy) = (p.0 - p0.0, p.1 - p0.1);
     if dx.hypot(dy) < min_len || dx.hypot(dy) == 0.0 {
