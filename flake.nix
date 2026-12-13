@@ -9,6 +9,8 @@
       pkgs = nixpkgs.legacyPackages.${system};
       lib = pkgs.lib;
       runtimeTools = with pkgs; [ wl-clipboard grim slurp ];
+      # Only the GIO client module is needed, it reads folder metadata over D-Bus.
+      gvfsClient = pkgs.gvfs.override { udevSupport = false; };
     in {
       packages.${system}.default = pkgs.rustPlatform.buildRustPackage {
         pname = "annoview";
@@ -22,7 +24,7 @@
         cargoLock.lockFile = ./Cargo.lock;
         nativeBuildInputs = with pkgs; [ pkg-config wrapGAppsHook4 ];
         buildInputs = with pkgs; [
-          gtk4 libadwaita cairo pango glib gdk-pixbuf webp-pixbuf-loader
+          gtk4 libadwaita cairo pango glib gdk-pixbuf webp-pixbuf-loader gvfsClient
         ];
         gappsWrapperArgs = [ "--prefix" "PATH" ":" (lib.makeBinPath runtimeTools) ];
         postInstall = ''
@@ -44,10 +46,11 @@
       };
 
       devShells.${system}.default = pkgs.mkShell {
+        GIO_EXTRA_MODULES = "${gvfsClient}/lib/gio/modules";
         nativeBuildInputs = with pkgs; [ pkg-config wrapGAppsHook4 ];
         buildInputs = with pkgs; [
           rustc cargo clippy rustfmt gtk4 libadwaita cairo pango glib
-          gdk-pixbuf webp-pixbuf-loader adwaita-icon-theme
+          gdk-pixbuf webp-pixbuf-loader adwaita-icon-theme gvfsClient
         ] ++ runtimeTools;
       };
     };

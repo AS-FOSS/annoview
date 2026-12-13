@@ -38,7 +38,7 @@ pub struct Win {
     popovers: RefCell<HashMap<&'static str, gtk::Popover>>,
     toast_label: gtk::Label,
     toast_id: RefCell<Option<glib::SourceId>>,
-    path: RefCell<Option<PathBuf>>,
+    pub(crate) path: RefCell<Option<PathBuf>>,
     owned: Cell<bool>,
     prev_tool: Cell<Tool>,
     corrected: Cell<bool>,
@@ -1043,7 +1043,7 @@ impl Win {
 
     pub(crate) fn navigate(self: &Rc<Self>, step: i64) {
         let Some(cur) = self.path.borrow().clone() else { return };
-        let list = folder::list_images(&cur);
+        let list = crate::dirorder::list_images(&cur);
         let Some(next) = folder::neighbor(&list, &cur, step) else { return };
         let w = self.clone();
         self.guard_unsaved(Box::new(move || w.load_path(&next)));
@@ -1090,7 +1090,7 @@ impl Win {
             self.toast("Nothing to trash: the image has no file");
             return;
         };
-        let list = folder::list_images(&cur);
+        let list = crate::dirorder::list_images(&cur);
         let next = folder::neighbor(&list, &cur, 1);
         match gio::File::for_path(&cur).trash(gio::Cancellable::NONE) {
             Ok(()) => match next {

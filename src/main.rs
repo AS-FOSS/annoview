@@ -3,6 +3,7 @@
 mod app;
 mod canvas;
 mod capture;
+mod dirorder;
 mod logic;
 mod paint;
 #[cfg(feature = "selftest")]

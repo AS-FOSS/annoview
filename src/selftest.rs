@@ -59,6 +59,21 @@ fn exec(win: &Rc<Win>, line: &str) -> u64 {
             let shift = parts.contains(&"shift");
             c.test_drag_hold(&parse_pts(&parts[1..]), ctrl, shift);
         }
+        Some("nav") => win.navigate(parts[1].parse().unwrap_or(1)),
+        Some("where") => {
+            let p = win.path.borrow().clone().unwrap_or_default();
+            eprintln!("selftest: open {}", p.file_name().unwrap_or_default().to_string_lossy());
+        }
+        Some("listorder") => {
+            let cur = win.path.borrow().clone().unwrap_or_default();
+            let t = std::time::Instant::now();
+            let l = crate::dirorder::list_images(&cur);
+            eprintln!("selftest: list {} files in {:?}", l.len(), t.elapsed());
+            if parts.contains(&"names") {
+                let n: Vec<_> = l.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into_owned()).collect();
+                eprintln!("selftest: order {}", n.join(" | "));
+            }
+        }
         Some("release") => c.test_release(),
         Some("text") => {
             let p = parse_pts(&parts[1..2])[0];

@@ -8,6 +8,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ### Added
 
+- Next and previous image follow the sort order of the folder in GNOME Files. Without a saved order they use the Files default sort setting, then name order. The Nix package now includes the gvfs client module that reads the saved order.
 - The line tool snaps to horizontal, vertical and 45 degree diagonal within 4 degrees. Hold Ctrl to draw freely.
 - A dashed guide through the line shows what it lines up with while you drag. It turns blue on a snapped axis and is never saved.
 

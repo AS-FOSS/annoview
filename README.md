@@ -66,8 +66,8 @@ Settings are kept in `~/.config/annoview/settings.json`.
 | `Ctrl+scroll`, `Ctrl+plus`, `Ctrl+minus` | Zoom |
 | `Ctrl+0`, `Ctrl+1` | Fit, actual size |
 | Scroll, middle drag, `Space` drag | Pan |
-| `Right` or `Page Down` | Next image in the folder |
-| `Left` or `Page Up` | Previous image in the folder |
+| `Right` or `Page Down` | Next image, in the order Files shows the folder |
+| `Left` or `Page Up` | Previous image, in the order Files shows the folder |
 | `[` `]` | Rotate left, right |
 | `F` `V` | Flip horizontally, vertically |
 | `F11` | Fullscreen |

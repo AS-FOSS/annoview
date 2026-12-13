@@ -148,7 +148,10 @@ A line starting with "Differs" records a deliberate gap and its reason.
 
 - [x] Right arrow and Page Down open the next image in the folder. Left arrow and Page Up open the previous.
 - [x] Arrow keys are ignored while a selection exists or text is being edited. Page keys always work.
-- [x] Order is case-insensitive natural order of file names, wrapping at both ends.
+- [x] Order is the order GNOME Files shows for the folder, wrapping at both ends. The folder metadata keys `metadata::nautilus-icon-view-sort-by` and `metadata::nautilus-icon-view-sort-reversed` win. Without them the `org.gnome.nautilus.preferences` keys `default-sort-order` and `default-sort-in-reverse-order` apply. The Downloads folder defaults to date modified, reversed.
+- [x] Sort keys: name, size, type, date_modified, date_accessed, date_created. Other keys, a missing schema, missing metadata or a missing gvfs module give name order, ascending. Names compare with the GLib filename collation key, as in Files.
+- [x] Ties and reversal follow `nautilus_file_compare_for_sort`: ties break by display name, then file name, and reversing flips the whole result.
+- [x] The order is read again at every navigation and after Trash.
 - [x] Folder list holds png, jpg, jpeg, webp, gif, bmp, tif, tiff.
 - [x] Moving to another image with unsaved edits asks Save changes? first.
 - [x] `[` rotates left and `]` rotates right by 90 degrees.
@@ -187,7 +190,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Runtime PATH has `wl-clipboard`, `grim`, `slurp`.
 - [x] Desktop file `io.github.sadigaxund.Annoview.desktop`, MimeType png, jpeg, webp, gif, bmp, tiff, `Exec=annoview %f`.
 - [x] `nix build` and `nix flake check` pass.
-- [x] `cargo test` covers naming, save-copy rule, settings, palette, history, zoom math, folder order, pixel helpers.
+- [x] `cargo test` covers naming, save-copy rule, settings, palette, history, zoom math, folder stepping, Files sort order, pixel helpers.
 - [x] Planted defects were caught in the naming, palette, settings and view tests. The folder test caught a real ordering bug.
 - [x] Startup timing for the largest screenshot, five runs, recorded in the report.
 - [x] README, CHANGELOG, LICENSE, AGENTS.md.
