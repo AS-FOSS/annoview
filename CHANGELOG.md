@@ -6,6 +6,8 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.14]
+
 ### Added
 
 - Next and previous image follow the sort order of the folder in GNOME Files. Without a saved order they use the Files default sort setting, then name order. The Nix package now includes the gvfs client module that reads the saved order.
@@ -37,5 +39,6 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 - `SHOTNOTE_TIMING=1` prints the time to the first painted frame and exits.
 - Desktop entry for png, jpeg, webp, gif, bmp and tiff.
 
-[Unreleased]: https://github.com/sadigaxund/annoview/compare/v2026.11.27...HEAD
+[Unreleased]: https://github.com/sadigaxund/annoview/compare/v2026.12.14...HEAD
+[2026.12.14]: https://github.com/sadigaxund/annoview/releases/tag/v2026.12.14
 [2026.11.27]: https://github.com/sadigaxund/shotnote/releases/tag/v2026.11.27

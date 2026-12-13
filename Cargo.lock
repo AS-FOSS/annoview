@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "annoview"
-version = "2026.11.27"
+version = "2026.12.14"
 dependencies = [
  "cairo-rs",
  "gtk4",
