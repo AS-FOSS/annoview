@@ -20,7 +20,7 @@ nix run github:as-foss/annoview/latest -- some-image.png
 ```
 
 ```console
-nix profile install github:as-foss/annoview/latest
+nix profile add github:as-foss/annoview/latest
 ```
 
 Update with `nix profile upgrade annoview`.
