@@ -13,15 +13,25 @@ $ annoview
 
 ## Install
 
-Nix, with flakes:
+Nix, with flakes. `latest` is the newest release:
 
 ```console
-nix run github:sadigaxund/annoview -- some-image.png
+nix run github:as-foss/annoview/latest -- some-image.png
 ```
 
 ```console
-nix profile install github:sadigaxund/annoview
+nix profile install github:as-foss/annoview/latest
 ```
+
+Update with `nix profile upgrade annoview`.
+
+As a flake input, updated with `nix flake update annoview`:
+
+```nix
+annoview.url = "github:as-foss/annoview/latest";
+```
+
+Replace `latest` with a tag such as `v2026.12.14` to stay on one release.
 
 The package puts `wl-clipboard`, `grim` and `slurp` on the program's `PATH`.
 It installs the desktop entry `io.github.sadigaxund.Annoview.desktop` for png, jpeg, webp, gif, bmp and tiff.

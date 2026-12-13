@@ -6,6 +6,10 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ## [Unreleased]
 
+### Added
+
+- The `latest` branch follows the newest release. Install with `github:as-foss/annoview/latest`.
+
 ## [2026.12.14]
 
 ### Added

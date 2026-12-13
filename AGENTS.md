@@ -54,6 +54,7 @@ These apply to every committed sentence: docs, comments and commit messages.
 - A release renames `Unreleased` to `YYYY.MM.DD` and starts a new empty `Unreleased`.
 - The tag is `vYYYY.MM.DD`. The version in `Cargo.toml` and `flake.nix` matches the date without the zeros stripped, for example `2026.11.27`.
 - The owner tags and publishes. Agents prepare the changelog entry and stop.
+- Publishing the GitHub release moves the `latest` branch to its tag (`.github/workflows/latest.yml`). Never push to `latest` by hand.
 
 ## Change triggers
 
