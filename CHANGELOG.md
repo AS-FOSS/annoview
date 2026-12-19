@@ -10,6 +10,10 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 - The `latest` branch follows the newest release. Install with `github:as-foss/annoview/latest`.
 
+### Changed
+
+- The color column no longer shows a scrollbar over the colors. The wheel and touchpad still scroll it.
+
 ## [2026.12.14]
 
 ### Added

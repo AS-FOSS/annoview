@@ -120,7 +120,7 @@ impl Win {
             }
         });
         let pal_sw = gtk::ScrolledWindow::new();
-        pal_sw.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+        pal_sw.set_policy(gtk::PolicyType::Never, gtk::PolicyType::External);
         pal_sw.set_size_request(PAL_W + 10, -1);
         pal_sw.set_vexpand(true);
         pal_sw.set_child(Some(&palette.da));
