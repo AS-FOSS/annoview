@@ -6,6 +6,8 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2026.12.19]
+
 ### Added
 
 - The `latest` branch follows the newest release. Install with `github:as-foss/annoview/latest`.
@@ -50,6 +52,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 - `SHOTNOTE_TIMING=1` prints the time to the first painted frame and exits.
 - Desktop entry for png, jpeg, webp, gif, bmp and tiff.
 
-[Unreleased]: https://github.com/sadigaxund/annoview/compare/v2026.12.14...HEAD
+[Unreleased]: https://github.com/AS-FOSS/annoview/compare/v2026.12.19...HEAD
+[2026.12.19]: https://github.com/AS-FOSS/annoview/releases/tag/v2026.12.19
 [2026.12.14]: https://github.com/sadigaxund/annoview/releases/tag/v2026.12.14
 [2026.11.27]: https://github.com/sadigaxund/shotnote/releases/tag/v2026.11.27

@@ -1,6 +1,6 @@
 [package]
 name = "annoview"
-version = "2026.12.14"
+version = "2026.12.19"
 edition = "2021"
 license = "MIT"
 description = "Screenshot annotator and image viewer for GTK4"
