@@ -129,6 +129,11 @@ A line starting with "Differs" records a deliberate gap and its reason.
 
 - [x] Ctrl+S on an image from a file or capture writes a sibling `<name> (2).png`, or `(3)` when taken.
 - [x] A later Ctrl+S in the same window overwrites that same copy.
+- [x] Ctrl+S and File > Save write nothing and show `No changes to save` when the image has a file that exists and has no edits since it was opened or last saved.
+- [x] An image without a file, from stdin or a capture with no path, is always written by the first Save, edited or not.
+- [x] When the window's file no longer exists on disk, Save writes it again.
+- [x] Undo and redo set the dirty flag, so Save after undoing back to the opened state writes a copy. No pixel comparison is made.
+- [x] Save As and the Save button of the Save changes? dialog always write. Pending text is committed first and counts as an edit.
 - [x] An original is never overwritten.
 - [x] A non-PNG source saves as PNG with a `.png` extension.
 - [x] A stdin image saves as a new file in the screenshots directory.
@@ -192,7 +197,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Runtime PATH has `wl-clipboard`, `grim`, `slurp`.
 - [x] Desktop file `io.github.sadigaxund.Annoview.desktop`, MimeType png, jpeg, webp, gif, bmp, tiff, `Exec=annoview %f`.
 - [x] `nix build` and `nix flake check` pass.
-- [x] `cargo test` covers naming, save-copy rule, settings, palette, history, zoom math, folder stepping, Files sort order, pixel helpers.
+- [x] `cargo test` covers naming, save-copy rule, save decision, settings, palette, history, zoom math, folder stepping, Files sort order, pixel helpers.
 - [x] Planted defects were caught in the naming, palette, settings and view tests. The folder test caught a real ordering bug.
 - [x] Startup timing for the largest screenshot, five runs, recorded in the report.
 - [x] README, CHANGELOG, LICENSE, AGENTS.md.

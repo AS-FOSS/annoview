@@ -257,6 +257,13 @@ impl Win {
         );
     }
 
+    /// Prints the dirty flag, the path and whether the window owns it.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn test_state(&self) {
+        let p = self.path.borrow().clone().map(|p| p.display().to_string()).unwrap_or_else(|| "none".into());
+        eprintln!("selftest: state dirty={} path={} owned={}", self.canvas.dirty(), p, self.owned.get());
+    }
+
     /// Sends a wheel step to the palette pane through its own scroll controller.
     #[cfg(feature = "selftest")]
     pub(crate) fn test_palette_wheel(&self, dy: f64) {
@@ -534,9 +541,7 @@ impl Win {
         let actions: Vec<(&str, Act)> = vec![
             ("new", Box::new(|w| w.ctx.capture(Some(w.clone())))),
             ("open", Box::new(|w| w.open_dialog())),
-            ("save", Box::new(|w| {
-                w.save(None);
-            })),
+            ("save", Box::new(|w| w.save_if_changed())),
             ("saveas", Box::new(|w| w.save_as())),
             ("copy", Box::new(|w| w.copy_image())),
             ("fit", Box::new(|w| w.canvas.zoom_fit())),
@@ -875,6 +880,8 @@ impl Win {
     }
 
     fn toast(self: &Rc<Self>, msg: &str) {
+        #[cfg(feature = "selftest")]
+        eprintln!("selftest: toast {msg}");
         self.toast_label.set_text(msg);
         self.toast_label.set_visible(true);
         if let Some(id) = self.toast_id.borrow_mut().take() {
@@ -915,7 +922,7 @@ impl Win {
                     if shift {
                         self.save_as()
                     } else {
-                        self.save(None);
+                        self.save_if_changed();
                     }
                 }
                 "c" => self.copy_image(),
@@ -1037,6 +1044,18 @@ impl Win {
             w.window.clipboard().set_texture(&tex);
             w.toast("Copied");
         });
+    }
+
+    /// Save command: Ctrl+S, File > Save and the header button. Writes only when there is something new.
+    pub(crate) fn save_if_changed(self: &Rc<Self>) {
+        self.canvas.commit_text();
+        let path = self.path.borrow().clone();
+        let exists = path.as_deref().is_some_and(|p| p.exists());
+        if naming::needs_save(path.as_deref(), exists, self.canvas.dirty()) {
+            self.save(None);
+        } else {
+            self.toast("No changes to save");
+        }
     }
 
     /// Writes the image to the copy path. Returns false when the write failed.

@@ -65,6 +65,13 @@ pub fn save_target(
     }
 }
 
+/// Whether Ctrl+S has anything to write.
+/// An image with no file is always written. A file that is gone is written again.
+/// Otherwise only edits since the last save or open count.
+pub fn needs_save(path: Option<&Path>, file_exists: bool, dirty: bool) -> bool {
+    path.is_none() || !file_exists || dirty
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,5 +132,30 @@ mod tests {
             save_target(None, false, shots, "2026-01-02 03-04-05", &none),
             PathBuf::from("/shots/Screenshot from 2026-01-02 03-04-05.png")
         );
+    }
+
+    #[test]
+    fn save_needs_a_change_for_an_existing_file() {
+        let p = Path::new("/p/a.png");
+        // Opened from a file, no edits.
+        assert!(!needs_save(Some(p), true, false));
+        // Edited.
+        assert!(needs_save(Some(p), true, true));
+        // Saved in this window, no edits since: the path is the copy and the flag is clear.
+        assert!(!needs_save(Some(Path::new("/p/a (2).png")), true, false));
+    }
+
+    #[test]
+    fn save_always_writes_an_image_without_a_file() {
+        assert!(needs_save(None, false, false));
+        assert!(needs_save(None, true, false));
+        assert!(needs_save(None, false, true));
+    }
+
+    #[test]
+    fn save_writes_when_the_file_is_gone() {
+        let p = Path::new("/p/a.png");
+        assert!(needs_save(Some(p), false, false));
+        assert!(needs_save(Some(p), false, true));
     }
 }

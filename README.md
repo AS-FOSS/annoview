@@ -51,6 +51,7 @@ Bind it to a key in your desktop, for example `bind = SUPER SHIFT, S, exec, anno
 Ctrl+S never overwrites the file you opened.
 It writes a copy named `<name> (2).png` next to it, and later saves in the same window update that copy.
 An image from stdin is saved in `~/Pictures/Screenshots`.
+Ctrl+S with no edits since the file was opened or saved writes nothing and says so.
 
 Right-click a tool button for its settings: size, opacity, font, fill.
 Settings are kept in `~/.config/annoview/settings.json`.

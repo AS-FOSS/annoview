@@ -14,6 +14,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 - The color column no longer shows a scrollbar over the colors. The wheel and touchpad still scroll it.
 - The color column is as wide as the pencil button and lines up with it on both edges.
+- Save writes nothing and shows "No changes to save" when the image has a file and no edits since it was opened or saved. An image without a file is always saved first.
 
 ## [2026.12.14]
 

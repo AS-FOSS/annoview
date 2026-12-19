@@ -98,11 +98,17 @@ fn exec(win: &Rc<Win>, line: &str) -> u64 {
         Some("shot") => dump_window(&win.window, parts[1]),
         Some("exec") => {
             let cmd = line.trim_start().strip_prefix("exec").unwrap_or("").trim();
-            match std::process::Command::new("sh").args(["-c", cmd]).status() {
+            match std::process::Command::new("sh").args(["-c", &format!("{{ {cmd}\n}} 1>&2")]).status() {
                 Ok(st) => eprintln!("selftest: exec exit {}", st.code().unwrap_or(-1)),
                 Err(e) => eprintln!("selftest: exec failed {e}"),
             }
         }
+        Some("save") => win.save_if_changed(),
+        Some("savedialog") => {
+            win.save(None);
+        }
+        Some("copy") => win.copy_image(),
+        Some("state") => win.test_state(),
         Some("style") => {
             let m = if parts[1] == "dark" { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight };
             adw::StyleManager::default().set_color_scheme(m);
