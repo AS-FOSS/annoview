@@ -31,6 +31,8 @@ pub struct Win {
     undo_btn: gtk::Button,
     redo_btn: gtk::Button,
     zoom_btn: gtk::Button,
+    copy_btn: gtk::Button,
+    save_btn: gtk::Button,
     palette: Palette,
     pal_sw: gtk::ScrolledWindow,
     tool_buttons: HashMap<&'static str, IconButton>,
@@ -99,6 +101,15 @@ impl Win {
         zoom_btn.add_css_class("flat");
         zoom_btn.set_tooltip_text(Some("Click: actual size  |  Ctrl+0: fit"));
         header.pack_end(&zoom_btn);
+        let save_btn = gtk::Button::from_icon_name("document-save-symbolic");
+        let copy_btn = gtk::Button::from_icon_name("edit-copy-symbolic");
+        save_btn.set_tooltip_text(Some("Save (Ctrl+S)"));
+        copy_btn.set_tooltip_text(Some("Copy (Ctrl+C)"));
+        for b in [&save_btn, &copy_btn] {
+            b.set_focus_on_click(false);
+        }
+        header.pack_end(&save_btn);
+        header.pack_end(&copy_btn);
 
         let overlay = gtk::Overlay::new();
         let canvas = Canvas::new(dev, surface);
@@ -177,6 +188,8 @@ impl Win {
             undo_btn,
             redo_btn,
             zoom_btn,
+            copy_btn,
+            save_btn,
             palette,
             pal_sw,
             tool_buttons,
@@ -244,9 +257,12 @@ impl Win {
         let adj = self.pal_sw.vadjustment();
         let sb = self.pal_sw.vscrollbar();
         eprintln!(
-            "selftest: edges scale={} pencil {} strip {} pane_w={} adj value={} upper={} page={} vscrollbar_visible={} mapped={}",
+            "selftest: edges scale={} pencil {} copy {} save {} undo {} strip {} pane_w={} adj value={} upper={} page={} vscrollbar_visible={} mapped={}",
             self.window.scale_factor(),
             edge(self.pen_btn.upcast_ref()),
+            edge(self.copy_btn.upcast_ref()),
+            edge(self.save_btn.upcast_ref()),
+            edge(self.undo_btn.upcast_ref()),
             edge(self.palette.da.upcast_ref()),
             self.pal_sw.width(),
             adj.value(),
@@ -254,6 +270,41 @@ impl Win {
             adj.page_size(),
             sb.is_visible(),
             sb.is_mapped()
+        );
+    }
+
+    /// Presses and releases a header button through its own click gesture, as the pointer would.
+    /// The press handler is where GTK moves focus to the button.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn test_click(&self, which: &str) {
+        use gtk::prelude::ListModelExtManual;
+        let b = match which {
+            "copy" => &self.copy_btn,
+            "save" => &self.save_btn,
+            "undo" => &self.undo_btn,
+            "redo" => &self.redo_btn,
+            _ => return eprintln!("selftest: no button {which}"),
+        };
+        for o in b.observe_controllers().iter::<glib::Object>().flatten() {
+            if let Ok(g) = o.downcast::<gtk::GestureClick>() {
+                g.emit_by_name::<()>("pressed", &[&1i32, &10.0f64, &10.0f64]);
+                g.emit_by_name::<()>("released", &[&1i32, &10.0f64, &10.0f64]);
+            }
+        }
+    }
+
+    /// Prints the focus widget type and the minimum widths of header, toolbar and window.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn test_focus(&self) {
+        let hz = gtk::Orientation::Horizontal;
+        let f = gtk::prelude::GtkWindowExt::focus(&self.window).map_or("none".to_string(), |w| w.type_().name().to_string());
+        eprintln!(
+            "selftest: focus {f} tool={:?} min_w header={} toolbar={} window={} width={}",
+            self.canvas.tool(),
+            self.header.measure(hz, -1).0,
+            self.toolbar.measure(hz, -1).0,
+            self.window.measure(hz, -1).0,
+            self.window.width()
         );
     }
 
@@ -338,6 +389,10 @@ impl Win {
         self.redo_btn.connect_clicked(move |_| c.canvas.do_redo());
         let c = self.clone();
         self.zoom_btn.connect_clicked(move |_| c.canvas.zoom_actual());
+        let c = self.clone();
+        self.copy_btn.connect_clicked(move |_| c.copy_image());
+        let c = self.clone();
+        self.save_btn.connect_clicked(move |_| c.save_if_changed());
         self.undo_btn.set_sensitive(false);
         self.redo_btn.set_sensitive(false);
 

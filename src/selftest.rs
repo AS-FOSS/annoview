@@ -108,6 +108,8 @@ fn exec(win: &Rc<Win>, line: &str) -> u64 {
             win.save(None);
         }
         Some("copy") => win.copy_image(),
+        Some("click") => win.test_click(parts[1]),
+        Some("focus") => win.test_focus(),
         Some("state") => win.test_state(),
         Some("style") => {
             let m = if parts[1] == "dark" { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight };

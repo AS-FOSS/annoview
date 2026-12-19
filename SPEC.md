@@ -36,7 +36,8 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] One-time correction after the first allocation after opening, when the chrome estimate was short and the window was not capped. It never runs on later navigation or user resizes.
 - [x] Minimum width is the larger of the toolbar width and `min(header width, 520)`.
 - [x] Title is the file name, or `Untitled`, with `• ` in the header while dirty.
-- [x] Header: File menu, undo and redo buttons, zoom button on the right.
+- [x] Header: File menu, undo and redo buttons, then on the right a Copy button, a Save button and the zoom button.
+- [x] The Copy and Save header buttons run the same code as Ctrl+C and Ctrl+S, use the symbolic icons `edit-copy-symbolic` and `document-save-symbolic`, and do not take keyboard focus when clicked.
 - [x] Zoom button shows `scale * monitor scale * 100` as a rounded percent. Click sets actual size.
 - [x] Dark canvas background `(0.14, 0.14, 0.15)`.
 - [x] Opening an image never marks it dirty.
