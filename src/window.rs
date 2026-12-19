@@ -10,7 +10,7 @@ use crate::logic::pixels::Xform;
 use crate::logic::settings::Settings;
 use crate::logic::view;
 use crate::paint::Tool;
-use crate::widgets::{icon_widget, IconButton, Palette, PAL_H, PAL_W};
+use crate::widgets::{icon_widget, IconButton, Palette, PAL_H};
 use adw::prelude::*;
 use gtk::cairo::ImageSurface;
 use gtk::{gdk, gio, glib, pango};
@@ -34,6 +34,8 @@ pub struct Win {
     palette: Palette,
     pal_sw: gtk::ScrolledWindow,
     tool_buttons: HashMap<&'static str, IconButton>,
+    pen_btn: gtk::Button,
+    strip: Cell<(i32, i32)>,
     color_btn: IconButton,
     popovers: RefCell<HashMap<&'static str, gtk::Popover>>,
     toast_label: gtk::Label,
@@ -121,7 +123,6 @@ impl Win {
         });
         let pal_sw = gtk::ScrolledWindow::new();
         pal_sw.set_policy(gtk::PolicyType::Never, gtk::PolicyType::External);
-        pal_sw.set_size_request(PAL_W + 10, -1);
         pal_sw.set_vexpand(true);
         pal_sw.set_child(Some(&palette.da));
 
@@ -163,6 +164,7 @@ impl Win {
         tv.add_top_bar(&toolbar);
         tv.set_content(Some(&body));
         window.set_content(Some(&tv));
+        let pen_btn = tool_buttons["pen"].btn.clone();
 
         let win = Rc::new(Win {
             ctx: ctx.clone(),
@@ -178,6 +180,8 @@ impl Win {
             palette,
             pal_sw,
             tool_buttons,
+            pen_btn,
+            strip: Cell::new((0, 0)),
             color_btn,
             popovers: RefCell::new(HashMap::new()),
             toast_label,
@@ -194,6 +198,8 @@ impl Win {
         });
         *palette_ref.borrow_mut() = Some(win.clone());
         win.wire();
+        win.place_strip();
+        win.watch_strip();
         win.set_initial_size();
         win
     }
@@ -225,6 +231,40 @@ impl Win {
             let script = std::fs::read_to_string(f).unwrap_or_default();
             let w = self.clone();
             glib::timeout_add_local_once(Duration::from_millis(1200), move || crate::selftest::run(w, script));
+        }
+    }
+
+    /// Prints the pencil button and strip edges in window coordinates, and the palette scroll state.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn test_edges(&self) {
+        let root = self.window.upcast_ref::<gtk::Widget>();
+        let edge = |w: &gtk::Widget| {
+            w.compute_bounds(root).map_or("none".to_string(), |b| format!("x={}..{} y={}..{}", b.x(), b.x() + b.width(), b.y(), b.y() + b.height()))
+        };
+        let adj = self.pal_sw.vadjustment();
+        let sb = self.pal_sw.vscrollbar();
+        eprintln!(
+            "selftest: edges scale={} pencil {} strip {} pane_w={} adj value={} upper={} page={} vscrollbar_visible={} mapped={}",
+            self.window.scale_factor(),
+            edge(self.pen_btn.upcast_ref()),
+            edge(self.palette.da.upcast_ref()),
+            self.pal_sw.width(),
+            adj.value(),
+            adj.upper(),
+            adj.page_size(),
+            sb.is_visible(),
+            sb.is_mapped()
+        );
+    }
+
+    /// Sends a wheel step to the palette pane through its own scroll controller.
+    #[cfg(feature = "selftest")]
+    pub(crate) fn test_palette_wheel(&self, dy: f64) {
+        use gtk::prelude::ListModelExtManual;
+        for o in self.pal_sw.observe_controllers().iter::<glib::Object>().flatten() {
+            if let Ok(c) = o.downcast::<gtk::EventControllerScroll>() {
+                c.emit_by_name::<bool>("scroll", &[&0.0f64, &dy]);
+            }
         }
     }
 
@@ -352,6 +392,72 @@ impl Win {
     }
 
     // ---- sizing
+    /// Left edge of the pencil button, measured from the left edge of the palette pane, and its width.
+    /// Before the window is mapped the offset is the toolbar's CSS padding and border.
+    #[allow(deprecated)]
+    fn pen_span(&self) -> (i32, i32) {
+        if self.pen_btn.is_mapped() && self.pal_sw.is_mapped() {
+            let min = self.pen_btn.measure(gtk::Orientation::Horizontal, -1).0;
+            if let Some(b) = self.pen_btn.compute_bounds(&self.pal_sw) {
+                if b.x() >= 0.0 && b.width().round() as i32 >= min {
+                    return (b.x().round() as i32, b.width().round() as i32);
+                }
+            }
+        }
+        let sc = self.toolbar.style_context();
+        let (pad, border) = (sc.padding(), sc.border());
+        (i32::from(pad.left() + border.left()), self.pen_btn.measure(gtk::Orientation::Horizontal, -1).1)
+    }
+
+    /// Places the strip again after a theme, font, icon or scale change, once the new layout exists.
+    fn watch_strip(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        let again = move || {
+            let Some(w) = weak.upgrade() else { return };
+            let left = std::cell::Cell::new(3);
+            let weak = weak.clone();
+            w.pen_btn.add_tick_callback(move |_, _| {
+                if let Some(w) = weak.upgrade() {
+                    w.place_strip();
+                }
+                left.set(left.get() - 1);
+                if left.get() > 0 {
+                    glib::ControlFlow::Continue
+                } else {
+                    glib::ControlFlow::Break
+                }
+            });
+        };
+        if let Some(st) = gtk::Settings::default() {
+            for name in ["gtk-theme-name", "gtk-font-name", "gtk-icon-theme-name", "gtk-xft-dpi"] {
+                let f = again.clone();
+                st.connect_notify_local(Some(name), move |_, _| f());
+            }
+        }
+        let f = again.clone();
+        adw::StyleManager::default().connect_dark_notify(move |_| f());
+        let f = again.clone();
+        self.window.connect_notify_local(Some("scale-factor"), move |_, _| f());
+        self.window.connect_map(move |_| again());
+    }
+
+    /// Width of the palette pane: the strip plus the same gap on both sides.
+    fn strip_pane_width(&self) -> i32 {
+        let (left, w) = self.strip.get();
+        2 * left + w
+    }
+
+    /// Aligns the color strip with the pencil button, edge to edge.
+    pub(crate) fn place_strip(&self) {
+        let span = self.pen_span();
+        if span == self.strip.get() {
+            return;
+        }
+        self.strip.set(span);
+        self.palette.set_geometry(span.0, span.1);
+        self.pal_sw.set_size_request(self.strip_pane_width(), -1);
+    }
+
     /// Sets the opening size once. Later images are fitted inside the window, never the reverse.
     fn set_initial_size(&self) {
         let (iw, ih) = self.canvas.img_size();
@@ -359,7 +465,7 @@ impl Win {
         let hz = gtk::Orientation::Horizontal;
         let chrome_h = self.header.measure(v, -1).1 + self.toolbar.measure(v, -1).1;
         let min_w = self.toolbar.measure(hz, -1).1.max(self.header.measure(hz, -1).1.min(520));
-        let (w, h, capped) = view::window_size(iw, ih, self.dev, PAL_W + 10 + 1, chrome_h, min_w, self.mon.0, self.mon.1);
+        let (w, h, capped) = view::window_size(iw, ih, self.dev, self.strip_pane_width() + 1, chrome_h, min_w, self.mon.0, self.mon.1);
         self.capped.set(capped);
         self.size.set((w, h));
         self.window.set_default_size(w, h);

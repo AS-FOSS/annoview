@@ -65,7 +65,8 @@ A line starting with "Differs" records a deliberate gap and its reason.
 ## Colors
 
 - [x] 256 colors: 16 grays then 16 hue families of 15 shades, identical to `build_palette`.
-- [x] Column is 28 by 18 px cells, scrolls vertically with wheel and touchpad when it does not fit, never shows a scrollbar, no horizontal scroll.
+- [x] Column cells are 18 px tall. The column is as wide as the first toolbar button, its left and right edges equal that button's edges, and the pane keeps the same gap on both sides. The width and offset are read from the button, so they follow the theme.
+- [x] Column scrolls vertically with wheel and touchpad when it does not fit, never shows a scrollbar, no horizontal scroll.
 - [x] Selected color is outlined black then white. A color not in the palette shows no outline.
 - [x] Palette scrolls to keep the selected color visible, and centers it once after the window maps.
 - [x] Pencil, shapes and text share `pen_rgb`. Highlighter uses `hl_rgb`.

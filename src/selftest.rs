@@ -96,6 +96,19 @@ fn exec(win: &Rc<Win>, line: &str) -> u64 {
             let _ = std::process::Command::new("grim").arg(parts[1]).status();
         }
         Some("shot") => dump_window(&win.window, parts[1]),
+        Some("exec") => {
+            let cmd = line.trim_start().strip_prefix("exec").unwrap_or("").trim();
+            match std::process::Command::new("sh").args(["-c", cmd]).status() {
+                Ok(st) => eprintln!("selftest: exec exit {}", st.code().unwrap_or(-1)),
+                Err(e) => eprintln!("selftest: exec failed {e}"),
+            }
+        }
+        Some("style") => {
+            let m = if parts[1] == "dark" { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight };
+            adw::StyleManager::default().set_color_scheme(m);
+        }
+        Some("edges") => win.test_edges(),
+        Some("wheel") => win.test_palette_wheel(parts[1].parse().unwrap_or(1.0)),
         Some("popover") => win.test_popover(parts[1]),
         Some("trash") => win.trash(),
         Some("commit") => c.commit_text(),

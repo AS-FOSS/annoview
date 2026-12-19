@@ -13,6 +13,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 ### Changed
 
 - The color column no longer shows a scrollbar over the colors. The wheel and touchpad still scroll it.
+- The color column is as wide as the pencil button and lines up with it on both edges.
 
 ## [2026.12.14]
 

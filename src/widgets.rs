@@ -92,10 +92,10 @@ pub fn icon_widget(name: &'static str) -> gtk::DrawingArea {
     da
 }
 
-pub const PAL_W: i32 = 28;
 pub const PAL_H: i32 = 18;
 
 /// One vertical column of all 256 colors, scrolled by its container.
+/// Its width and left offset are set by the window to match the first toolbar button.
 #[derive(Clone)]
 pub struct Palette {
     pub da: gtk::DrawingArea,
@@ -108,20 +108,19 @@ impl Palette {
         let colors = Rc::new(palette::build_palette());
         let idx = Rc::new(Cell::new(-1));
         let da = gtk::DrawingArea::new();
-        da.set_content_width(PAL_W);
         da.set_content_height(colors.len() as i32 * PAL_H);
-        da.set_halign(gtk::Align::Center);
+        da.set_halign(gtk::Align::Start);
         let (c2, i2) = (colors.clone(), idx.clone());
-        da.set_draw_func(move |_, cr, _, _| {
+        da.set_draw_func(move |_, cr, pw, _| {
             for (i, (r, g, b)) in c2.iter().enumerate() {
                 cr.set_source_rgb(*r, *g, *b);
-                cr.rectangle(0.0, (i as i32 * PAL_H) as f64, PAL_W as f64, (PAL_H - 1) as f64);
+                cr.rectangle(0.0, (i as i32 * PAL_H) as f64, pw as f64, (PAL_H - 1) as f64);
                 let _ = cr.fill();
             }
             let sel = i2.get();
             if sel >= 0 {
                 let y = (sel * PAL_H) as f64;
-                let w = PAL_W as f64;
+                let w = pw as f64;
                 cr.set_line_width(2.0);
                 cr.set_source_rgb(0.0, 0.0, 0.0);
                 cr.rectangle(1.0, y + 1.0, w - 2.0, PAL_H as f64 - 3.0);
@@ -142,6 +141,13 @@ impl Palette {
         });
         da.add_controller(g);
         Palette { da, colors, idx }
+    }
+
+    /// Places the column `left` px from the pane edge, `width` px wide.
+    pub fn set_geometry(&self, left: i32, width: i32) {
+        self.da.set_margin_start(left);
+        self.da.set_content_width(width);
+        self.da.queue_draw();
     }
 
     pub fn set_color(&self, rgb: Rgb) {
