@@ -35,7 +35,7 @@ Replace `latest` with a tag such as `v2026.12.14` to stay on one release.
 
 The package puts `wl-clipboard`, `grim` and `slurp` on the program's `PATH`.
 It installs the desktop entry `io.github.sadigaxund.Annoview.desktop`.
-It opens png, jpeg, webp, gif, bmp and tiff.
+It opens png, jpeg, webp, gif, bmp, tiff, avif, heic, jxl, svg and ico.
 An animated GIF or WebP shows its first frame.
 Saving always writes PNG.
 

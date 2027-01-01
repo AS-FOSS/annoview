@@ -8,6 +8,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ### Added
 
+- AVIF, HEIC, HEIF and JPEG XL images open. SVG and ICO are now in the folder list and the desktop file.
 - `nix flake check` opens a sample of every format with the packaged program.
 
 ### Fixed

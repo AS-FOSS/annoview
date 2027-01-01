@@ -11,8 +11,8 @@
       runtimeTools = with pkgs; [ wl-clipboard grim slurp ];
       # Only the GIO client module is needed, it reads folder metadata over D-Bus.
       gvfsClient = pkgs.gvfs.override { udevSupport = false; };
-      # One loader cache for every format. webp ships a cache that no setup hook reads.
-      loaderPackages = with pkgs; [ gdk-pixbuf librsvg webp-pixbuf-loader ];
+      # One loader cache for every format. webp, avif and jxl ship caches that no setup hook reads.
+      loaderPackages = with pkgs; [ gdk-pixbuf librsvg webp-pixbuf-loader libavif libjxl libheif.lib ];
       pixbufLoaders = pkgs.runCommand "annoview-pixbuf-loaders.cache" { } (''
         ${pkgs.gdk-pixbuf.dev}/bin/gdk-pixbuf-query-loaders \
       '' + lib.concatMapStringsSep " "

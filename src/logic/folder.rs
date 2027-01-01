@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 /// Extensions of the folder list. Each one needs a loader in `flake.nix` and a sample in `tests/formats/`.
-pub const EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"];
+pub const EXTENSIONS: [&str; 14] =
+    ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "avif", "heic", "heif", "jxl", "svg", "ico"];
 
 pub fn is_image(p: &Path) -> bool {
     p.extension()
@@ -65,7 +66,7 @@ mod tests {
         assert!(!is_image(Path::new("/d/png")));
     }
 
-    const CLAIMED: [(&str, &str); 8] = [
+    const CLAIMED: [(&str, &str); 14] = [
         ("png", "image/png"),
         ("jpg", "image/jpeg"),
         ("jpeg", "image/jpeg"),
@@ -74,6 +75,12 @@ mod tests {
         ("bmp", "image/bmp"),
         ("tif", "image/tiff"),
         ("tiff", "image/tiff"),
+        ("avif", "image/avif"),
+        ("heic", "image/heic"),
+        ("heif", "image/heif"),
+        ("jxl", "image/jxl"),
+        ("svg", "image/svg+xml"),
+        ("ico", "image/vnd.microsoft.icon"),
     ];
 
     #[test]

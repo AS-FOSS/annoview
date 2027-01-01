@@ -160,7 +160,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Sort keys: name, size, type, date_modified, date_accessed, date_created. Other keys, a missing schema, missing metadata or a missing gvfs module give name order, ascending. Names compare with the GLib filename collation key, as in Files.
 - [x] Ties and reversal follow `nautilus_file_compare_for_sort`: ties break by display name, then file name, and reversing flips the whole result.
 - [x] The order is read again at every navigation and after Trash.
-- [x] Folder list holds png, jpg, jpeg, webp, gif, bmp, tif, tiff.
+- [x] Folder list holds png, jpg, jpeg, webp, gif, bmp, tif, tiff, avif, heic, heif, jxl, svg, ico.
 - [x] Moving to another image with unsaved edits asks Save changes? first.
 - [x] `[` rotates left and `]` rotates right by 90 degrees.
 - [x] `f` flips horizontally and `v` flips vertically.
@@ -169,8 +169,9 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Ctrl+I and File > Details show name, size, dimensions and path.
 - [x] File > Move to Trash uses `Gio::File::trash`, then shows the next image or closes when none is left.
 - [x] Move to Trash is disabled for an image with no path.
-- [x] Every format in the folder list opens from a path and from stdin: png, jpeg, webp, gif, bmp, tiff.
+- [x] Every format in the folder list opens from a path and from stdin: png, jpeg, webp, gif, bmp, tiff, avif, heic, heif, jxl, svg, ico.
 - [x] Animated GIF and WebP open as a still image of the first frame.
+- [x] SVG is drawn once at its own size and saved as PNG.
 
 ## Settings
 
@@ -197,7 +198,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Cargo project at the repo root, binary `annoview`, `Cargo.lock` committed.
 - [x] `flake.nix` with `packages.default`, `apps.default`, `devShells.default`.
 - [x] Runtime PATH has `wl-clipboard`, `grim`, `slurp`.
-- [x] Desktop file `io.github.sadigaxund.Annoview.desktop`, MimeType png, jpeg, webp, gif, bmp, tiff, `Exec=annoview %f`.
+- [x] Desktop file `io.github.sadigaxund.Annoview.desktop`, MimeType png, jpeg, webp, gif, bmp, tiff, avif, heic, heif, jxl, svg, ico, `Exec=annoview %f`.
 - [x] `nix build` and `nix flake check` pass.
 - [x] `nix flake check` opens each sample in `tests/formats/` with the packaged build in a headless sway session.
 - [x] `cargo test` covers naming, save-copy rule, save decision, settings, palette, history, zoom math, folder stepping, Files sort order, pixel helpers.
