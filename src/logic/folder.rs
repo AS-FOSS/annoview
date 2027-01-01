@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+/// Extensions of the folder list. Each one needs a loader in `flake.nix` and a sample in `tests/formats/`.
 pub const EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"];
 
 pub fn is_image(p: &Path) -> bool {
@@ -62,5 +63,41 @@ mod tests {
         assert!(is_image(Path::new("/d/a.webp")));
         assert!(!is_image(Path::new("/d/a.txt")));
         assert!(!is_image(Path::new("/d/png")));
+    }
+
+    const CLAIMED: [(&str, &str); 8] = [
+        ("png", "image/png"),
+        ("jpg", "image/jpeg"),
+        ("jpeg", "image/jpeg"),
+        ("webp", "image/webp"),
+        ("gif", "image/gif"),
+        ("bmp", "image/bmp"),
+        ("tif", "image/tiff"),
+        ("tiff", "image/tiff"),
+    ];
+
+    #[test]
+    fn folder_list_and_desktop_file_claim_the_same_formats() {
+        let mut ext: Vec<&str> = CLAIMED.iter().map(|c| c.0).collect();
+        let mut listed = EXTENSIONS.to_vec();
+        ext.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(listed, ext);
+        let desktop = include_str!("../../data/io.github.sadigaxund.Annoview.desktop");
+        let line = desktop.lines().find_map(|l| l.strip_prefix("MimeType=")).expect("MimeType line");
+        let mut claimed: Vec<&str> = line.split(';').filter(|m| !m.is_empty()).collect();
+        let mut want: Vec<&str> = CLAIMED.iter().map(|c| c.1).collect();
+        claimed.sort_unstable();
+        want.sort_unstable();
+        want.dedup();
+        assert_eq!(claimed, want);
+    }
+
+    #[test]
+    fn every_claimed_format_has_a_sample() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/formats");
+        for e in EXTENSIONS {
+            assert!(dir.join(format!("sample.{e}")).is_file(), "no sample for {e}");
+        }
     }
 }

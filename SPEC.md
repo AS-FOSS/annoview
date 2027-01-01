@@ -169,7 +169,8 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Ctrl+I and File > Details show name, size, dimensions and path.
 - [x] File > Move to Trash uses `Gio::File::trash`, then shows the next image or closes when none is left.
 - [x] Move to Trash is disabled for an image with no path.
-- [x] Formats shown: whatever GdkTexture loads (png, jpeg, webp, gif first frame, bmp, tiff).
+- [x] Every format in the folder list opens from a path and from stdin: png, jpeg, webp, gif, bmp, tiff.
+- [x] Animated GIF and WebP open as a still image of the first frame.
 
 ## Settings
 
@@ -198,6 +199,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Runtime PATH has `wl-clipboard`, `grim`, `slurp`.
 - [x] Desktop file `io.github.sadigaxund.Annoview.desktop`, MimeType png, jpeg, webp, gif, bmp, tiff, `Exec=annoview %f`.
 - [x] `nix build` and `nix flake check` pass.
+- [x] `nix flake check` opens each sample in `tests/formats/` with the packaged build in a headless sway session.
 - [x] `cargo test` covers naming, save-copy rule, save decision, settings, palette, history, zoom math, folder stepping, Files sort order, pixel helpers.
 - [x] Planted defects were caught in the naming, palette, settings and view tests. The folder test caught a real ordering bug.
 - [x] Startup timing for the largest screenshot, five runs, recorded in the report.

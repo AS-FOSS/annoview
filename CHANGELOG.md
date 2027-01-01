@@ -6,6 +6,14 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ## [Unreleased]
 
+### Added
+
+- `nix flake check` opens a sample of every format with the packaged program.
+
+### Fixed
+
+- WebP images open. The wrapper now points at a loader list that includes the WebP loader.
+
 ## [2026.12.19]
 
 ### Added

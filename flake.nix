@@ -11,6 +11,12 @@
       runtimeTools = with pkgs; [ wl-clipboard grim slurp ];
       # Only the GIO client module is needed, it reads folder metadata over D-Bus.
       gvfsClient = pkgs.gvfs.override { udevSupport = false; };
+      # One loader cache for every format. webp ships a cache that no setup hook reads.
+      loaderPackages = with pkgs; [ gdk-pixbuf librsvg webp-pixbuf-loader ];
+      pixbufLoaders = pkgs.runCommand "annoview-pixbuf-loaders.cache" { } (''
+        ${pkgs.gdk-pixbuf.dev}/bin/gdk-pixbuf-query-loaders \
+      '' + lib.concatMapStringsSep " "
+        (p: "${p}/${pkgs.gdk-pixbuf.moduleDir}/*.so") loaderPackages + " > $out");
     in {
       packages.${system}.default = pkgs.rustPlatform.buildRustPackage {
         pname = "annoview";
@@ -24,9 +30,13 @@
         cargoLock.lockFile = ./Cargo.lock;
         nativeBuildInputs = with pkgs; [ pkg-config wrapGAppsHook4 ];
         buildInputs = with pkgs; [
-          gtk4 libadwaita cairo pango glib gdk-pixbuf webp-pixbuf-loader gvfsClient
+          gtk4 libadwaita cairo pango glib gdk-pixbuf gvfsClient
         ];
         gappsWrapperArgs = [ "--prefix" "PATH" ":" (lib.makeBinPath runtimeTools) ];
+        # The later --set wins over the one the GTK wrapper hook adds.
+        preFixup = ''
+          gappsWrapperArgs+=(--set GDK_PIXBUF_MODULE_FILE ${pixbufLoaders})
+        '';
         postInstall = ''
           install -Dm644 data/io.github.sadigaxund.Annoview.desktop \
             $out/share/applications/io.github.sadigaxund.Annoview.desktop
@@ -45,12 +55,21 @@
         program = "${self.packages.${system}.default}/bin/annoview";
       };
 
+      checks.${system}.formats = pkgs.runCommand "annoview-formats" { nativeBuildInputs = [ pkgs.sway ]; } ''
+        bash ${./tests/formats.sh} ${self.packages.${system}.default}/bin/annoview ${./tests/formats}
+        touch $out
+      '';
+
       devShells.${system}.default = pkgs.mkShell {
         GIO_EXTRA_MODULES = "${gvfsClient}/lib/gio/modules";
+        # Setup hooks set this variable too, so it is set after them.
+        shellHook = ''
+          export GDK_PIXBUF_MODULE_FILE=${pixbufLoaders}
+        '';
         nativeBuildInputs = with pkgs; [ pkg-config wrapGAppsHook4 ];
         buildInputs = with pkgs; [
           rustc cargo clippy rustfmt gtk4 libadwaita cairo pango glib
-          gdk-pixbuf webp-pixbuf-loader adwaita-icon-theme gvfsClient
+          gdk-pixbuf adwaita-icon-theme gvfsClient
         ] ++ runtimeTools;
       };
     };

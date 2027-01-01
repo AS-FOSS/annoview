@@ -34,7 +34,10 @@ annoview.url = "github:as-foss/annoview/latest";
 Replace `latest` with a tag such as `v2026.12.14` to stay on one release.
 
 The package puts `wl-clipboard`, `grim` and `slurp` on the program's `PATH`.
-It installs the desktop entry `io.github.sadigaxund.Annoview.desktop` for png, jpeg, webp, gif, bmp and tiff.
+It installs the desktop entry `io.github.sadigaxund.Annoview.desktop`.
+It opens png, jpeg, webp, gif, bmp and tiff.
+An animated GIF or WebP shows its first frame.
+Saving always writes PNG.
 
 ## Usage
 
@@ -94,7 +97,10 @@ Move to Trash is in the File menu.
 nix develop
 cargo run --release -- some-image.png
 cargo test
+nix flake check
 ```
+
+`nix flake check` opens one sample of each format with the built program.
 
 `ANNOVIEW_TIMING=1` prints the milliseconds to the first painted frame and exits.
 
