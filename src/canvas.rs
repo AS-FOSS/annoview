@@ -4,6 +4,8 @@ use crate::logic::line;
 use crate::logic::history::{History, Op, Patch, MAX_UNDO_BYTES};
 use crate::logic::pixels::{self, Xform};
 use crate::logic::view;
+use crate::tiles::{Tiles, View};
+use crate::wet::Wet;
 use crate::paint::{self, Item, Rgb, Tool};
 use gtk::cairo::{Context, Format, ImageSurface};
 use gtk::glib::subclass::prelude::*;
@@ -55,8 +57,8 @@ pub struct State {
     surface: ImageSurface,
     w: i32,
     h: i32,
-    texture: Option<gdk::Texture>,
-    tex_dirty: bool,
+    tiles: Tiles,
+    wet: Wet,
     dev: f64,
     scale: f64,
     target: f64,
@@ -90,8 +92,8 @@ impl Default for State {
             surface: ImageSurface::create(Format::ARgb32, 1, 1).expect("surface"),
             w: 1,
             h: 1,
-            texture: None,
-            tex_dirty: true,
+            tiles: Tiles::default(),
+            wet: Wet::default(),
             dev: 1.0,
             scale: 1.0,
             target: 1.0,
@@ -195,6 +197,31 @@ glib::wrapper! {
     pub struct Canvas(ObjectSubclass<imp::Canvas>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+/// Extends a freehand stroke unless `p` is closer than `min` to its last point.
+fn add_point(it: &mut Item, p: (f64, f64), min: f64) {
+    let (lx, ly) = *it.pts.last().expect("point");
+    if (p.0 - lx).powi(2) + (p.1 - ly).powi(2) >= min * min {
+        it.pts.push(p);
+    }
+}
+
+/// The box around `pts` of a stroke `width` wide, in widget px.
+fn bounds(pts: &[(f64, f64)], width: f64, scale: f64, (ox, oy): (f64, f64)) -> (f64, f64, f64, f64) {
+    let pad = width * scale / 2.0 + 3.0;
+    let mut b = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for p in pts {
+        let (x, y) = (ox + p.0 * scale, oy + p.1 * scale);
+        b = (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
+    }
+    ((b.0 - pad).floor(), (b.1 - pad).floor(), (b.2 + pad).ceil(), (b.3 + pad).ceil())
+}
+
+/// The widget rectangle a freehand stroke covers, from point `from` of its path on.
+fn screen_box(s: &State, it: &Item, ox: f64, oy: f64, from: usize) -> graphene::Rect {
+    let (ax, ay, bx, by) = bounds(&it.path()[from..], it.width, s.scale, (ox, oy));
+    rect(ax, ay, bx - ax, by - ay)
 }
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> graphene::Rect {
@@ -384,7 +411,8 @@ impl Canvas {
             s.w = surface.width();
             s.h = surface.height();
             s.surface = surface;
-            s.tex_dirty = true;
+            let (w, h) = (s.w, s.h);
+            s.tiles.reset(w, h);
             s.history.clear();
             s.item = None;
             s.sel = None;
@@ -673,7 +701,7 @@ impl Canvas {
             }
             let after = s.read(x0, y0, w, h);
             s.history.push(Op::Patch(Patch { x: x0, y: y0, w, h, before, after }));
-            s.tex_dirty = true;
+            s.tiles.changed(x0, y0, w, h);
             s.dirty = true;
         }
         self.notify_dirty();
@@ -687,7 +715,7 @@ impl Canvas {
             let mut s = self.st();
             s.sel = None;
             s.float = None;
-            let State { history, surface, .. } = &mut *s;
+            let State { history, surface, tiles, .. } = &mut *s;
             let op = if forward { history.step_forward() } else { history.step_back() };
             match op {
                 None => return,
@@ -695,10 +723,10 @@ impl Canvas {
                     let stride = surface.stride() as usize;
                     let mut data = surface.data().expect("surface data");
                     p.apply(&mut data, stride, forward);
+                    tiles.changed(p.x, p.y, p.w, p.h);
                 }
                 Some(Op::Xform(x)) => xf = Some(if forward { *x } else { x.inverse() }),
             }
-            s.tex_dirty = true;
             s.dirty = true;
         }
         if let Some(x) = xf {
@@ -741,7 +769,8 @@ impl Canvas {
             s.sel = None;
             s.float = None;
             s.item = None;
-            s.tex_dirty = true;
+            let (w, h) = (s.w, s.h);
+            s.tiles.reset(w, h);
         }
         self.image_replaced();
     }
@@ -754,24 +783,8 @@ impl Canvas {
         let dscale = self.scale_factor().max(1) as f64;
         let mut s = self.st();
         snap.append_color(&gdk::RGBA::new(0.14, 0.14, 0.15, 1.0), &rect(0.0, 0.0, w, h));
-        if s.tex_dirty || s.texture.is_none() {
-            #[cfg(feature = "selftest")]
-            let started = std::time::Instant::now();
-            let stride = s.stride();
-            let mut tex = None;
-            let (iw, ih) = (s.w, s.h);
-            let _ = s.surface.with_data(|d| {
-                let bytes = glib::Bytes::from(d);
-                tex = Some(gdk::MemoryTexture::new(iw, ih, gdk::MemoryFormat::B8g8r8a8Premultiplied, &bytes, stride));
-            });
-            s.texture = tex.map(|t| t.upcast());
-            s.tex_dirty = false;
-            #[cfg(feature = "selftest")]
-            crate::bench::uploaded(started);
-        }
         let ox = (s.ox * dscale).round() / dscale;
         let oy = (s.oy * dscale).round() / dscale;
-        let (iw, ih) = (s.w as f64 * s.scale, s.h as f64 * s.scale);
         let eff = s.scale * dscale;
         let filter = if eff >= 3.0 {
             gsk::ScalingFilter::Nearest
@@ -780,18 +793,24 @@ impl Canvas {
         } else {
             gsk::ScalingFilter::Linear
         };
-        let img_rect = rect(ox, oy, iw, ih);
         let hl_live = s.item.as_ref().is_some_and(|i| i.kind == Tool::Hl);
-        let tex = s.texture.clone().expect("texture");
         snap.push_clip(&rect(0.0, 0.0, w, h));
         if hl_live {
             snap.push_blend(gsk::BlendMode::Multiply);
         }
-        snap.append_scaled_texture(&tex, filter, &img_rect);
+        {
+            #[cfg(feature = "selftest")]
+            let started = std::time::Instant::now();
+            let State { tiles, surface, scale, .. } = &mut *s;
+            tiles.append(snap, surface, &View { origin: (ox, oy), scale: *scale, size: (w, h), device: dscale, filter });
+            #[cfg(feature = "selftest")]
+            crate::bench::uploaded(started);
+        }
         self.draw_float(&s, snap, w, h, ox, oy);
         if hl_live {
             snap.pop();
-            let cr = snap.append_cairo(&rect(0.0, 0.0, w, h));
+            let area = s.item.as_ref().map(|it| screen_box(&s, it, ox, oy, 0));
+            let cr = snap.append_cairo(&area.unwrap_or_else(|| rect(0.0, 0.0, w, h)));
             self.image_space(&cr, &s, ox, oy);
             if let Some(it) = &s.item {
                 paint::paint_item(&cr, it, false);
@@ -807,7 +826,7 @@ impl Canvas {
         }
         #[cfg(feature = "selftest")]
         let started = std::time::Instant::now();
-        self.draw_overlay(&s, snap, w, h, ox, oy, hl_live);
+        self.draw_overlay(&mut s, snap, w, h, ox, oy, hl_live);
         #[cfg(feature = "selftest")]
         {
             crate::bench::overlay_took(started);
@@ -858,11 +877,8 @@ impl Canvas {
     }
 
     /// A thin line from the assisted tip to the pointer, shown when they are apart. Screen space.
-    fn draw_tether(cr: &Context, s: &State, it: &Item) {
-        let (Some(&tip), Some(&at)) = (it.path().last(), it.pts.last()) else {
-            return;
-        };
-        let to_s = |p: (f64, f64)| (s.ox + p.0 * s.scale, s.oy + p.1 * s.scale);
+    fn draw_tether(cr: &Context, (ox, oy, scale): (f64, f64, f64), tip: (f64, f64), at: (f64, f64)) {
+        let to_s = |p: (f64, f64)| (ox + p.0 * scale, oy + p.1 * scale);
         let (a, b) = (to_s(tip), to_s(at));
         if (b.0 - a.0).hypot(b.1 - a.1) < 3.0 {
             return;
@@ -878,8 +894,68 @@ impl Canvas {
         cr.set_dash(&[], 0.0);
     }
 
+    /// The live pen stroke: the settled part from its textures, the rest painted afresh.
+    fn draw_pen(&self, s: &mut State, snap: &gtk::Snapshot, ox: f64, oy: f64) {
+        let device = self.scale_factor().max(1) as f64;
+        let State { item, wet, scale, ox: x, oy: y, w, h, .. } = s;
+        let Some(it) = item.as_ref() else { return };
+        let scale = *scale;
+        let path = it.path();
+        wet.look([scale, ox, oy, device]);
+        let image = (*w as f64, *h as f64);
+        let place = |cr: &Context| {
+            cr.translate(ox, oy);
+            cr.scale(scale, scale);
+            cr.rectangle(0.0, 0.0, image.0, image.1);
+            cr.clip();
+        };
+        let area = |pts: &[(f64, f64)]| bounds(pts, it.width, scale, (ox, oy));
+        // A curve is final once the point after it is.
+        let done = it.settled().min(path.len()).saturating_sub(2);
+        if done > wet.done {
+            let from = wet.done + 1;
+            let (ax, ay, bx, by) = area(&path[from - 1..=done + 1]);
+            wet.paint((ax, ay, bx, by), |cr| {
+                place(cr);
+                paint::pen(cr, it);
+                paint::span(cr, &path, from, Some(done));
+                let _ = cr.stroke();
+            });
+            wet.done = done;
+        }
+        wet.append(snap);
+        let open = &path[wet.done.min(path.len() - 1)..];
+        let mut marks = open.to_vec();
+        marks.extend(it.pts.last());
+        let (ax, ay, bx, by) = area(&marks);
+        let cr = snap.append_cairo(&rect(ax, ay, bx - ax, by - ay));
+        // The tether is in screen coordinates that still follow the unrounded origin.
+        let _ = cr.save();
+        cr.translate(ox - *x, oy - *y);
+        if it.smooth > 0 {
+            if let (Some(&tip), Some(&at)) = (path.last(), it.pts.last()) {
+                Self::draw_tether(&cr, (*x, *y, scale), tip, at);
+            }
+        }
+        let _ = cr.restore();
+        place(&cr);
+        paint::pen(&cr, it);
+        if path.len() == 1 {
+            cr.arc(path[0].0, path[0].1, it.width / 2.0, 0.0, 2.0 * std::f64::consts::PI);
+            let _ = cr.fill();
+        } else {
+            paint::span(&cr, &path, wet.done + 1, None);
+            let _ = cr.stroke();
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
-    fn draw_overlay(&self, s: &State, snap: &gtk::Snapshot, w: f64, h: f64, ox: f64, oy: f64, hl_live: bool) {
+    fn draw_overlay(&self, s: &mut State, snap: &gtk::Snapshot, w: f64, h: f64, ox: f64, oy: f64, hl_live: bool) {
+        let pen = s.item.as_ref().is_some_and(|it| it.kind == Tool::Pen);
+        if pen && s.text.is_none() && s.sel.is_none() {
+            self.draw_pen(s, snap, ox, oy);
+            return;
+        }
         let live_item = s.item.as_ref().filter(|_| !hl_live);
         let text = s.text.as_ref();
         if live_item.is_none() && text.is_none() && s.sel.is_none() {
@@ -890,7 +966,9 @@ impl Canvas {
             Self::draw_guide(&cr, s, it, w, h);
         }
         if let Some(it) = live_item.filter(|it| it.kind == Tool::Pen && it.smooth > 0) {
-            Self::draw_tether(&cr, s, it);
+            if let (Some(&tip), Some(&at)) = (it.path().last(), it.pts.last()) {
+                Self::draw_tether(&cr, (s.ox, s.oy, s.scale), tip, at);
+            }
         }
         let _ = cr.save();
         self.image_space(&cr, s, ox, oy);
@@ -962,6 +1040,7 @@ impl Canvas {
                     it.unit = 1.0 / s.scale;
                 }
                 s.item = Some(it);
+                s.wet = Wet::default();
             }
             Tool::Text => self.start_text(p),
             Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Tri => {
@@ -1016,11 +1095,7 @@ impl Canvas {
             let tool = s.tool;
             if let Some(it) = s.item.as_mut() {
                 if it.is_freehand() {
-                    let (lx, ly) = *it.pts.last().expect("point");
-                    let min = 0.7 / (scale * dev);
-                    if (px - lx).powi(2) + (py - ly).powi(2) >= min * min {
-                        it.pts.push((px, py));
-                    }
+                    add_point(it, (px, py), 0.7 / (scale * dev));
                 } else {
                     let (x0, y0) = it.p0;
                     let (mut qx, mut qy) = (px, py);

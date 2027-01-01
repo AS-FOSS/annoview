@@ -112,6 +112,14 @@ impl Item {
         }
     }
 
+    /// The number of points at the start of `path` that will never change.
+    pub fn settled(&self) -> usize {
+        if self.smooth <= 0 {
+            return self.pts.len();
+        }
+        self.cache.borrow().as_ref().map_or(0, |c| c.assist.settled())
+    }
+
     pub fn bbox(&self) -> (f64, f64, f64, f64) {
         let pad = self.width * 1.5 + 2.0;
         // A fitted arc can bulge past the input points, so the painted path is measured.
@@ -125,6 +133,39 @@ impl Item {
             ys.fold(f64::MIN, f64::max) + pad,
         )
     }
+}
+
+/// Adds the painted curve through `pts` to the path: curve `from` up to curve `to`, or up to the
+/// end. Curve `i` bends around point `i`, and the first one is curve 1.
+pub fn span(cr: &Context, pts: &[(f64, f64)], from: usize, to: Option<usize>) {
+    let mid = |a: (f64, f64), b: (f64, f64)| ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+    let mut p0 = if from <= 1 { pts[0] } else { mid(pts[from - 1], pts[from]) };
+    cr.move_to(p0.0, p0.1);
+    let stop = to.map_or(pts.len() - 1, |t| (t + 1).min(pts.len() - 1));
+    for i in from.max(1)..stop {
+        let (q, m) = (pts[i], mid(pts[i], pts[i + 1]));
+        cr.curve_to(
+            p0.0 + 2.0 / 3.0 * (q.0 - p0.0),
+            p0.1 + 2.0 / 3.0 * (q.1 - p0.1),
+            m.0 + 2.0 / 3.0 * (q.0 - m.0),
+            m.1 + 2.0 / 3.0 * (q.1 - m.1),
+            m.0,
+            m.1,
+        );
+        p0 = m;
+    }
+    if to.is_none() {
+        let last = pts[pts.len() - 1];
+        cr.line_to(last.0, last.1);
+    }
+}
+
+/// Sets colour, width and round ends for a stroke of `it`.
+pub fn pen(cr: &Context, it: &Item) {
+    cr.set_source_rgb(it.color.0, it.color.1, it.color.2);
+    cr.set_line_cap(LineCap::Round);
+    cr.set_line_join(LineJoin::Round);
+    cr.set_line_width(it.width);
 }
 
 /// Paints `it`. `multiply` blends highlighter strokes with the multiply operator onto the target.
@@ -145,23 +186,7 @@ pub fn paint_item(cr: &Context, it: &Item, multiply: bool) {
             cr.arc(pts[0].0, pts[0].1, it.width / 2.0, 0.0, 2.0 * PI);
             let _ = cr.fill();
         } else {
-            cr.move_to(pts[0].0, pts[0].1);
-            let mut p0 = pts[0];
-            for i in 1..pts.len() - 1 {
-                let (q, nx) = (pts[i], pts[i + 1]);
-                let m = ((q.0 + nx.0) / 2.0, (q.1 + nx.1) / 2.0);
-                cr.curve_to(
-                    p0.0 + 2.0 / 3.0 * (q.0 - p0.0),
-                    p0.1 + 2.0 / 3.0 * (q.1 - p0.1),
-                    m.0 + 2.0 / 3.0 * (q.0 - m.0),
-                    m.1 + 2.0 / 3.0 * (q.1 - m.1),
-                    m.0,
-                    m.1,
-                );
-                p0 = m;
-            }
-            let last = pts[pts.len() - 1];
-            cr.line_to(last.0, last.1);
+            span(cr, &pts, 1, None);
             let _ = cr.stroke();
         }
         if hl {

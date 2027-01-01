@@ -11,6 +11,8 @@ mod paint;
 #[cfg(feature = "selftest")]
 mod selftest;
 mod widgets;
+mod tiles;
+mod wet;
 mod window;
 
 use adw::prelude::*;

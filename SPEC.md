@@ -88,6 +88,8 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] All sizes are screen px, so smoothing acts the same at every zoom. Strength 0 leaves the points as drawn.
 - [x] Highlighter: width is hl size, painted as a group with multiply blend at the stroke's own alpha, alpha stored per stroke.
 - [x] Points closer than `0.7 / (scale * monitor scale)` image px are skipped.
+- [x] A frame draws only the changing end of a pen stroke. The settled part is kept in textures.
+- [x] An image over 2048 px on a side is drawn from 1024 px tiles, and an edit or undo uploads only the tiles it touched.
 - [x] Line, rectangle, ellipse, triangle: drag from corner to corner, stroke width is shape size, optional fill with the same color.
 - [x] A shape with identical start and end is discarded.
 - [x] Shift on rectangle, ellipse and triangle makes the box square. Shift on line snaps to 45 degree steps.

@@ -489,7 +489,6 @@ impl Assist {
     }
 
     /// The number of points at the start of `path` that will never change.
-    #[cfg(test)]
     pub fn settled(&self) -> usize {
         self.settled.len()
     }
