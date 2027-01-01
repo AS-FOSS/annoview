@@ -1,6 +1,8 @@
 //! Annoview: screenshot annotator and image viewer for GTK4.
 
 mod app;
+#[cfg(feature = "selftest")]
+mod bench;
 mod canvas;
 mod capture;
 mod dirorder;

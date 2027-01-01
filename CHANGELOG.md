@@ -12,6 +12,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 - Only the part of a pencil stroke near the pointer adjusts while drawing. The part behind it stays as it is, also on release.
 - AVIF, HEIC, HEIF and JPEG XL images open. SVG and ICO are now in the folder list and the desktop file.
 - `nix flake check` opens a sample of every format with the packaged program.
+- `tests/bench.sh` measures drawing latency, view changes, undo, save, image switching and memory.
 
 ### Fixed
 

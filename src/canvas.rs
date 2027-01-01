@@ -748,11 +748,15 @@ impl Canvas {
 
     // ---- drawing
     fn draw(&self, snap: &gtk::Snapshot) {
+        #[cfg(feature = "selftest")]
+        crate::bench::draw_begins();
         let (w, h) = (self.width() as f64, self.height() as f64);
         let dscale = self.scale_factor().max(1) as f64;
         let mut s = self.st();
         snap.append_color(&gdk::RGBA::new(0.14, 0.14, 0.15, 1.0), &rect(0.0, 0.0, w, h));
         if s.tex_dirty || s.texture.is_none() {
+            #[cfg(feature = "selftest")]
+            let started = std::time::Instant::now();
             let stride = s.stride();
             let mut tex = None;
             let (iw, ih) = (s.w, s.h);
@@ -762,6 +766,8 @@ impl Canvas {
             });
             s.texture = tex.map(|t| t.upcast());
             s.tex_dirty = false;
+            #[cfg(feature = "selftest")]
+            crate::bench::uploaded(started);
         }
         let ox = (s.ox * dscale).round() / dscale;
         let oy = (s.oy * dscale).round() / dscale;
@@ -793,7 +799,20 @@ impl Canvas {
             snap.pop();
         }
         snap.pop();
+        #[cfg(feature = "selftest")]
+        if let Some(it) = s.item.as_ref().filter(|it| it.is_freehand()) {
+            let t = std::time::Instant::now();
+            let _ = it.path();
+            crate::bench::smoothing_took(t);
+        }
+        #[cfg(feature = "selftest")]
+        let started = std::time::Instant::now();
         self.draw_overlay(&s, snap, w, h, ox, oy, hl_live);
+        #[cfg(feature = "selftest")]
+        {
+            crate::bench::overlay_took(started);
+            crate::bench::draw_ends();
+        }
     }
 
     fn image_space(&self, cr: &Context, s: &State, ox: f64, oy: f64) {
@@ -1308,6 +1327,36 @@ impl Canvas {
     /// Ends a drag left open by `test_drag_hold`.
     pub fn test_release(&self) {
         self.drag_end();
+    }
+
+    /// One step of a paced drag, in widget coordinates. 0 presses, 1 moves, 2 releases.
+    pub fn test_event(&self, phase: u8, (x, y): (f64, f64), (x0, y0): (f64, f64)) {
+        match phase {
+            0 => self.drag_begin(x0, y0, false),
+            1 => self.drag_update(x - x0, y - y0, false, false),
+            _ => self.drag_end(),
+        }
+    }
+
+    /// Sets the zoom at once and moves the view by screen px. Scale 0 fits the window.
+    pub fn test_view(&self, scale: f64, dx: f64, dy: f64) {
+        {
+            let mut s = self.st();
+            if scale > 0.0 {
+                s.fit_mode = false;
+                s.scale = scale / s.dev;
+                s.target = s.scale;
+            }
+            s.ox += dx;
+            s.oy += dy;
+        }
+        if scale == 0.0 && dx == 0.0 && dy == 0.0 {
+            self.st().fit_mode = true;
+            self.image_replaced();
+            return;
+        }
+        self.constrain();
+        self.view_changed();
     }
 
     /// Types `text` at an image point with the text tool and commits it.
