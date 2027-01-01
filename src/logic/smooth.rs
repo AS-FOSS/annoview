@@ -30,7 +30,9 @@ const FAR_ARM: f64 = 1.8;
 const SHARPNESS: f64 = 0.75;
 /// A point this far behind the pointer is settled, plus the second value at strength 100.
 const SETTLE_PX: f64 = 40.0;
-const SETTLE_MORE_PX: f64 = 140.0;
+const SETTLE_MORE_PX: f64 = 260.0;
+/// A corner this far behind the pointer is certain, and everything before it is settled.
+const CORNER_SETTLED_PX: f64 = 70.0;
 /// Over this length the changing part is eased into the settled one.
 const EASE_PX: f64 = 40.0;
 /// A line or arc is fitted to at most this much of a run.
@@ -245,10 +247,7 @@ fn soften(run: &[Pt], gap: f64, jitter: f64, wave: f64, tolerance: f64) -> Vec<P
         if radius <= jitter {
             continue;
         }
-        // Averaging alone shrinks curves, so what it took off the average is put back.
-        let once = blur(run, radius / gap);
-        let wide: Vec<Pt> =
-            once.iter().zip(blur(&once, radius / gap)).map(|(&p, q)| (2.0 * p.0 - q.0, 2.0 * p.1 - q.1)).collect();
+        let wide = blur(run, radius / gap);
         let off: Vec<f64> = wide.iter().zip(&fine).map(|(&p, &q)| dist(p, q)).collect();
         let near = (radius / gap) as usize;
         let keep: Vec<f64> = (0..run.len())
@@ -399,18 +398,21 @@ impl Assist {
         if self.done.is_empty() {
             self.done.extend_from_slice(&self.samples[..head]);
         }
-        let upto = n.saturating_sub(self.behind());
-        if upto <= self.done.len() {
+        let from = self.done.len();
+        let behind = n.saturating_sub(self.behind());
+        let (values, corners) = self.compute(&self.samples, from);
+        let passed = (CORNER_SETTLED_PX * self.unit / self.gap) as usize;
+        let corner = corners.iter().rfind(|&&c| c + passed < n).map_or(0, |&c| c + 1);
+        let upto = behind.max(corner);
+        if upto <= from {
             return;
         }
-        let from = self.done.len();
-        let (values, corners) = self.compute(&self.samples, from);
         let short = 2.0 * self.gap;
         for &p in &values[..upto - from] {
             self.done.push(p);
             push_forward(&mut self.settled, p, short);
         }
-        if let Some(&c) = corners.iter().rfind(|&&c| c + 1 < upto) {
+        if let Some(&c) = corners.iter().rfind(|&&c| c < upto) {
             self.run = self.run.max(c);
         }
     }
@@ -823,7 +825,7 @@ mod tests {
     #[test]
     fn only_a_short_part_near_the_pointer_can_change() {
         let raw = shaky(&[(0.0, 100.0), (900.0, 150.0)], 7.0, 2.0);
-        for (strength, most) in [(25, 100.0), (DEF, 150.0), (100, 210.0)] {
+        for (strength, most) in [(25, 140.0), (DEF, 240.0), (100, 350.0)] {
             let mut assist = Assist::new(strength, 1.0);
             for &p in &raw {
                 assist.push(p);
@@ -833,5 +835,19 @@ mod tests {
             let open = length(&path[assist.settled() - 1..]);
             assert!(open < most, "{open} px can still change at strength {strength}");
         }
+    }
+
+    #[test]
+    fn a_passed_corner_settles_what_came_before_it() {
+        let raw = shaky(&[(0.0, 0.0), (150.0, 0.0), (150.0, 120.0)], 3.0, 1.0);
+        let mut assist = Assist::new(DEF, 1.0);
+        for &p in &raw {
+            assist.push(p);
+        }
+        // The pointer is 120 px past the corner, less than the settling distance.
+        let path = assist.path(false);
+        assert!(assist.settled() > 0, "nothing settled");
+        let far = path[..assist.settled()].iter().map(|p| p.0).fold(0.0, f64::max);
+        assert!(far > 140.0, "settled only up to {far}");
     }
 }
