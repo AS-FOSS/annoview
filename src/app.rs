@@ -24,10 +24,11 @@ pub fn conf_path() -> PathBuf {
 
 pub fn surface_from_texture(tex: &gdk::Texture) -> Result<ImageSurface, String> {
     let (w, h) = (tex.width(), tex.height());
-    let mut dl = gdk::TextureDownloader::new(tex);
-    dl.set_format(gdk::MemoryFormat::B8g8r8a8Premultiplied);
-    let (bytes, stride) = dl.download_bytes();
-    ImageSurface::create_for_data(bytes.to_vec(), Format::ARgb32, w, h, stride as i32).map_err(|e| e.to_string())
+    // Decoded straight into the surface, so there is no second copy on the way.
+    let mut surface = ImageSurface::create(Format::ARgb32, w, h).map_err(|e| e.to_string())?;
+    let stride = surface.stride() as usize;
+    tex.download(&mut surface.data().map_err(|e| e.to_string())?, stride);
+    Ok(surface)
 }
 
 pub fn surface_from_file(path: &Path) -> Result<ImageSurface, String> {
