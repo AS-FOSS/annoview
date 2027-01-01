@@ -47,7 +47,16 @@ impl Tool {
     }
 }
 
-type CachedPath = (usize, bool, Rc<Vec<(f64, f64)>>);
+type Points = Rc<Vec<(f64, f64)>>;
+
+/// The assist's state, the number of points it has seen, and the last painted path with the pen
+/// state it was made from.
+#[derive(Clone, Debug)]
+struct Cache {
+    assist: smooth::Assist,
+    fed: usize,
+    path: Option<(bool, Points)>,
+}
 
 /// A stroke or shape being drawn, or about to be committed.
 #[derive(Clone, Debug)]
@@ -66,8 +75,7 @@ pub struct Item {
     pub unit: f64,
     /// The pen is up, so the far end of the stroke is final.
     pub ended: bool,
-    /// The last painted path, with the point count and pen state it was made from.
-    cache: RefCell<Option<CachedPath>>,
+    cache: RefCell<Option<Cache>>,
 }
 
 impl Item {
@@ -81,15 +89,27 @@ impl Item {
 
     /// The freehand points as painted.
     /// One frame asks for it more than once, so it is kept until the stroke changes.
-    pub fn path(&self) -> Rc<Vec<(f64, f64)>> {
-        if let Some((n, ended, path)) = self.cache.borrow().as_ref() {
-            if (*n, *ended) == (self.pts.len(), self.ended) {
-                return path.clone();
+    pub fn path(&self) -> Points {
+        if self.smooth <= 0 || self.pts.len() < 3 {
+            return Rc::new(self.pts.clone());
+        }
+        let mut cache = self.cache.borrow_mut();
+        let c = cache.get_or_insert_with(|| Cache { assist: smooth::Assist::new(self.smooth, self.unit), fed: 0, path: None });
+        if c.fed < self.pts.len() {
+            for &p in &self.pts[c.fed..] {
+                c.assist.push(p);
+            }
+            c.fed = self.pts.len();
+            c.path = None;
+        }
+        match &c.path {
+            Some((ended, path)) if *ended == self.ended => path.clone(),
+            _ => {
+                let path = Rc::new(c.assist.path(self.ended));
+                c.path = Some((self.ended, path.clone()));
+                path
             }
         }
-        let path = Rc::new(smooth::smooth(&self.pts, self.smooth, self.unit, self.ended));
-        *self.cache.borrow_mut() = Some((self.pts.len(), self.ended, path.clone()));
-        path
     }
 
     pub fn bbox(&self) -> (f64, f64, f64, f64) {

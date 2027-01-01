@@ -1,15 +1,13 @@
 //! Drawing assist for pencil strokes, for a shaky hand. The stroke is evened out, runs between
-//! sharp corners become straight lines or round arcs when they are close to one, and hooks at the
-//! ends are cut. The result depends only on the points, so the live stroke and the saved stroke
-//! differ only by the hook at the far end.
+//! sharp corners are pulled towards straight lines or round arcs when they are close to one, and
+//! hooks at the ends are cut. Only the part near the pointer may change. A part further behind is
+//! settled and stays as it is, also when the pen is lifted.
 
 type Pt = (f64, f64);
 
 // All lengths are screen px at strength 100 unless noted.
 /// Spacing of the resampled stroke.
 const STEP_PX: f64 = 2.0;
-/// Upper limit of resampled points for one stroke.
-const MAX_POINTS: f64 = 3000.0;
 /// Radius that removes hand jitter.
 const JITTER_PX: f64 = 8.0;
 /// Radius that removes waviness.
@@ -25,15 +23,24 @@ const CORNER_RADIUS_PX: f64 = 7.0;
 /// Each side of the corner angle test, at every strength.
 const ARM_PX: f64 = 24.0;
 /// A direction change above this is a corner.
-const CORNER_DEG: f64 = 55.0;
+const CORNER_DEG: f64 = 63.0;
 /// The angle is also measured this many times further out, where waves matter less.
 const FAR_ARM: f64 = 1.8;
 /// A corner's near angle is at least this share of its far angle.
 const SHARPNESS: f64 = 0.75;
+/// A point this far behind the pointer is settled, plus the second value at strength 100.
+const SETTLE_PX: f64 = 40.0;
+const SETTLE_MORE_PX: f64 = 140.0;
+/// Over this length the changing part is eased into the settled one.
+const EASE_PX: f64 = 40.0;
+/// A line or arc is fitted to at most this much of a run.
+const FIT_PX: f64 = 600.0;
+/// The settled part grows in steps of this many resampled points.
+const SETTLE_EVERY: usize = 4;
+/// A stroke longer than this whose ends nearly meet is closed on release.
+const CLOSE_PX: f64 = 200.0;
 /// Runs shorter than this are never pulled into a line or an arc.
 const SMALL_PX: f64 = 60.0;
-/// A whole stroke is a circle when it strays from one by less than this share of the radius.
-const ROUND_SHARE: f64 = 0.16;
 /// A line or arc is refused when the evened out stroke leaves it by this share of the tolerance.
 const SOFT_SHARE: f64 = 0.35;
 /// An arc is a stronger claim than a line, so it has to match closer.
@@ -50,28 +57,9 @@ fn lerp(a: Pt, b: Pt, t: f64) -> Pt {
     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
 
+#[cfg(test)]
 fn length(pts: &[Pt]) -> f64 {
     pts.windows(2).map(|w| dist(w[0], w[1])).sum()
-}
-
-/// Points spaced evenly along the stroke, with both ends kept. The second value is the spacing.
-fn resample(pts: &[Pt], step: f64) -> (Vec<Pt>, f64) {
-    let total = length(pts);
-    let n = (total / step).ceil().max(1.0) as usize;
-    let gap = total / n as f64;
-    let mut out = vec![pts[0]];
-    let (mut i, mut before) = (1, 0.0);
-    for k in 1..n {
-        let want = k as f64 * gap;
-        while i < pts.len() - 1 && before + dist(pts[i - 1], pts[i]) < want {
-            before += dist(pts[i - 1], pts[i]);
-            i += 1;
-        }
-        let seg = dist(pts[i - 1], pts[i]).max(f64::EPSILON);
-        out.push(lerp(pts[i - 1], pts[i], ((want - before) / seg).clamp(0.0, 1.0)));
-    }
-    out.push(pts[pts.len() - 1]);
-    (out, gap)
 }
 
 /// Gaussian average of evenly spaced points. Past an end the run is mirrored through it, so the
@@ -137,7 +125,8 @@ fn corners(pts: &[Pt], gap: f64, unit: f64) -> Vec<usize> {
             if near < SHARPNESS * wide {
                 return 0.0;
             }
-            (near + wide) / 2.0
+            // Waves turn the near angles of a smooth curve and average out further off.
+            (near + wide + turn(&soft, i, (3 * arm).min(room))) / 3.0
         })
         .collect();
     let mut found: Vec<usize> = (0..n).filter(|&i| turns[i] > CORNER_DEG).collect();
@@ -178,12 +167,12 @@ fn cut_hook(pts: &[Pt], gap: f64, reach: f64) -> usize {
     best.1
 }
 
-/// The nearest point on the straight line that fits `run` best.
-fn line_fit(run: &[Pt]) -> Vec<Pt> {
-    let n = run.len() as f64;
-    let (cx, cy) = run.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
+/// The nearest points of `run` on the straight line that fits `over` best.
+fn line_fit(over: &[Pt], run: &[Pt]) -> Vec<Pt> {
+    let n = over.len() as f64;
+    let (cx, cy) = over.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
     let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
-    for p in run {
+    for p in over {
         let (x, y) = (p.0 - cx, p.1 - cy);
         xx += x * x;
         xy += x * y;
@@ -199,12 +188,13 @@ fn line_fit(run: &[Pt]) -> Vec<Pt> {
         .collect()
 }
 
-/// The nearest point on the circle that fits `run` best. None for a straight run.
-fn circle_fit(run: &[Pt]) -> Option<(Vec<Pt>, f64)> {
-    let n = run.len() as f64;
-    let (mx, my) = run.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
+/// The nearest points of `run` on the circle that fits `over` best, and its radius. None when
+/// `over` is straight.
+fn circle_fit(over: &[Pt], run: &[Pt]) -> Option<(Vec<Pt>, f64)> {
+    let n = over.len() as f64;
+    let (mx, my) = over.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
     let (mut uu, mut uv, mut vv, mut uz, mut vz) = (0.0, 0.0, 0.0, 0.0, 0.0);
-    for p in run {
+    for p in over {
         let (u, v) = (p.0 - mx, p.1 - my);
         let z = u * u + v * v;
         uu += u * u;
@@ -255,7 +245,10 @@ fn soften(run: &[Pt], gap: f64, jitter: f64, wave: f64, tolerance: f64) -> Vec<P
         if radius <= jitter {
             continue;
         }
-        let wide = blur(run, radius / gap);
+        // Averaging alone shrinks curves, so what it took off the average is put back.
+        let once = blur(run, radius / gap);
+        let wide: Vec<Pt> =
+            once.iter().zip(blur(&once, radius / gap)).map(|(&p, q)| (2.0 * p.0 - q.0, 2.0 * p.1 - q.1)).collect();
         let off: Vec<f64> = wide.iter().zip(&fine).map(|(&p, &q)| dist(p, q)).collect();
         let near = (radius / gap) as usize;
         let keep: Vec<f64> = (0..run.len())
@@ -272,9 +265,10 @@ fn soften(run: &[Pt], gap: f64, jitter: f64, wave: f64, tolerance: f64) -> Vec<P
     out
 }
 
-/// One run between corners. The second value says how much of it is a straight line.
-fn tidy(run: &[Pt], gap: f64, strength: f64, unit: f64) -> (Vec<Pt>, f64) {
-    let long = gap * (run.len() - 1) as f64;
+/// One stretch of a run between corners. `over` is the part of the run that lines and arcs are
+/// fitted to, and `long` is the length of the run so far. The second value says how much of the
+/// stretch is a straight line.
+fn tidy(run: &[Pt], over: &[Pt], long: f64, gap: f64, strength: f64, unit: f64) -> (Vec<Pt>, f64) {
     let tolerance = (TOLERANCE_PX * strength * unit).min(TOLERANCE_SHARE * (long - SMALL_PX * unit));
     if run.len() < 4 {
         return (run.to_vec(), 0.0);
@@ -285,15 +279,16 @@ fn tidy(run: &[Pt], gap: f64, strength: f64, unit: f64) -> (Vec<Pt>, f64) {
         return (blur(run, jitter / gap), 0.0);
     }
     let mut out = soften(run, gap, jitter, wave, tolerance);
-    if let Some((arc, r)) = circle_fit(run) {
+    if let Some((arc, r)) = circle_fit(over, run) {
         // A flat arc is left alone, since a single wave on a straight side looks like one.
-        let sweep = ((long / r - ARC_FROM) / (ARC_FULL - ARC_FROM)).clamp(0.0, 1.0);
+        let turned = gap * (over.len() - 1) as f64 / r;
+        let sweep = ((turned - ARC_FROM) / (ARC_FULL - ARC_FROM)).clamp(0.0, 1.0);
         let w = trust(run, &arc, wave / gap, tolerance, ARC_SHARE) * sweep;
         for (p, q) in out.iter_mut().zip(arc) {
             *p = lerp(*p, q, w);
         }
     }
-    let line = line_fit(run);
+    let line = line_fit(over, run);
     let straight = trust(run, &line, wave / gap, tolerance, SOFT_SHARE);
     for (p, q) in out.iter_mut().zip(line) {
         *p = lerp(*p, q, straight);
@@ -309,107 +304,256 @@ fn crossing(a: Pt, b: Pt, c: Pt, d: Pt) -> Option<Pt> {
         .then(|| lerp(a, b, ((c.0 - a.0) * s.1 - (c.1 - a.1) * s.0) / det))
 }
 
-/// Drops tiny steps and short steps that go backwards. Cairo leaves nicks in a curve through them.
-fn forward(pts: Vec<Pt>, short: f64) -> Vec<Pt> {
-    let mut out: Vec<Pt> = Vec::with_capacity(pts.len());
-    for &p in &pts {
-        if out.last().is_some_and(|&b| dist(b, p) < short / 4.0) {
-            continue;
-        }
-        if let [.., a, b] = out[..] {
-            let back = (b.0 - a.0) * (p.0 - b.0) + (b.1 - a.1) * (p.1 - b.1) < 0.0;
-            if back && dist(b, p) < short {
-                continue;
-            }
-        }
-        out.push(p);
+/// Adds `p` unless it is a tiny step or a short step backwards. Cairo leaves nicks in a curve
+/// through those.
+fn push_forward(out: &mut Vec<Pt>, p: Pt, short: f64) {
+    if out.last().is_some_and(|&b| dist(b, p) < short / 4.0) {
+        return;
     }
-    let end = pts[pts.len() - 1];
-    if out[out.len() - 1] != end {
-        out.pop();
-        out.push(end);
+    if let [.., a, b] = out[..] {
+        let back = (b.0 - a.0) * (p.0 - b.0) + (b.1 - a.1) * (p.1 - b.1) < 0.0;
+        if back && dist(b, p) < short {
+            return;
+        }
     }
-    out
+    out.push(p);
 }
 
-/// Tidies `pts`, given in image px. `strength` is 0..=100 and 0 returns the input. `unit` is the
-/// image px that cover one screen px. `ended` says the pen is up, so the far end is final.
+/// A stroke being assisted. Points go in one at a time, and the work for each one is bounded, so
+/// it does not grow with the stroke. The result depends only on the points, not on their timing.
+#[derive(Clone, Debug, Default)]
+pub struct Assist {
+    strength: f64,
+    unit: f64,
+    gap: f64,
+    /// The last point given, and how far along the stroke the last sample is behind it.
+    at: Option<Pt>,
+    carry: f64,
+    /// Evenly spaced samples of the points given.
+    samples: Vec<Pt>,
+    /// Samples cut from the start as a hook. Decided once the stroke is long enough.
+    head: Option<usize>,
+    /// Where the run being drawn starts: the head, then each settled corner.
+    run: usize,
+    /// Settled results, one for each sample before it.
+    done: Vec<Pt>,
+    /// The settled results as painted.
+    settled: Vec<Pt>,
+}
+
+impl Assist {
+    /// `strength` is 1..=100. `unit` is the image px that cover one screen px.
+    pub fn new(strength: i64, unit: f64) -> Assist {
+        let strength = strength.clamp(0, 100) as f64 / 100.0;
+        Assist { strength, unit, gap: STEP_PX * unit, ..Assist::default() }
+    }
+
+    pub fn push(&mut self, p: Pt) {
+        let Some(mut a) = self.at else {
+            self.at = Some(p);
+            self.samples.push(p);
+            return;
+        };
+        self.at = Some(p);
+        let mut left = dist(a, p);
+        while self.carry + left >= self.gap {
+            let step = self.gap - self.carry;
+            a = lerp(a, p, step / left);
+            left -= step;
+            self.carry = 0.0;
+            self.samples.push(a);
+            if self.samples.len().is_multiple_of(SETTLE_EVERY) {
+                self.settle();
+            }
+        }
+        self.carry += left;
+    }
+
+    /// The samples and the pointer itself.
+    fn tip(&self) -> Option<Pt> {
+        let last = *self.samples.last()?;
+        self.at.filter(|&p| dist(p, last) > self.gap * 0.25)
+    }
+
+    fn hook(&self) -> f64 {
+        HOOK_PX * self.strength * self.unit
+    }
+
+    /// The number of samples a point must be behind the pointer to be settled.
+    fn behind(&self) -> usize {
+        ((SETTLE_PX + SETTLE_MORE_PX * self.strength) * self.unit / self.gap).round() as usize
+    }
+
+    fn settle(&mut self) {
+        let n = self.samples.len();
+        if self.head.is_none() {
+            let far = (self.hook() / self.gap).floor() as usize;
+            if n < (6 * far).max(1) {
+                return;
+            }
+            let head = cut_hook(&self.samples[..(6 * far).max(1)], self.gap, self.hook());
+            self.head = Some(head);
+            self.run = head;
+        }
+        let head = self.head.unwrap_or(0);
+        if self.done.is_empty() {
+            self.done.extend_from_slice(&self.samples[..head]);
+        }
+        let upto = n.saturating_sub(self.behind());
+        if upto <= self.done.len() {
+            return;
+        }
+        let from = self.done.len();
+        let (values, corners) = self.compute(&self.samples, from);
+        let short = 2.0 * self.gap;
+        for &p in &values[..upto - from] {
+            self.done.push(p);
+            push_forward(&mut self.settled, p, short);
+        }
+        if let Some(&c) = corners.iter().rfind(|&&c| c + 1 < upto) {
+            self.run = self.run.max(c);
+        }
+    }
+
+    /// The results for `all[from..]`, and the corners found there.
+    fn compute(&self, all: &[Pt], from: usize) -> (Vec<Pt>, Vec<usize>) {
+        let (gap, unit, s) = (self.gap, self.unit, self.strength);
+        let n = all.len();
+        let context = ((3.0 * WAVE_PX * s + 2.0 * ARM_PX) * unit / gap) as usize + 2;
+        let base = from.saturating_sub(context).max(self.run).min(n - 1);
+        let window = &all[base..];
+        let found: Vec<usize> = if window.len() > 2 {
+            corners(window, gap, unit).iter().map(|&i| i + base).filter(|&i| i > base && i + 1 < n).collect()
+        } else {
+            Vec::new()
+        };
+        // Corners behind the settled end are not looked at again.
+        let found: Vec<usize> = found.into_iter().filter(|&i| i >= from).collect();
+        let mut keep = vec![base];
+        keep.extend(&found);
+        keep.push(n - 1);
+        keep.dedup();
+        if keep.len() < 2 {
+            return (all[from..].to_vec(), found);
+        }
+        let fit = (FIT_PX * unit / gap) as usize;
+        let parts: Vec<(Vec<Pt>, f64)> = keep
+            .windows(2)
+            .enumerate()
+            .map(|(k, w)| {
+                let begin = if k == 0 { self.run.min(w[0]) } else { w[0] };
+                let over = &all[w[1].saturating_sub(fit).max(begin)..=w[1]];
+                tidy(&all[w[0]..=w[1]], over, gap * (w[1] - begin) as f64, gap, s, unit)
+            })
+            .collect();
+        // Neighbouring runs must meet in one point.
+        let mut joints: Vec<Pt> = vec![parts[0].0[0]];
+        for pair in parts.windows(2) {
+            let (a, b) = (&pair[0], &pair[1]);
+            let (end, start) = (a.0[a.0.len() - 1], b.0[0]);
+            let mut joint = lerp(end, start, 0.5);
+            if a.1 >= 1.0 && b.1 >= 1.0 {
+                if let Some(x) = crossing(a.0[0], end, start, b.0[b.0.len() - 1]) {
+                    if dist(x, joint) <= TOLERANCE_PX * s * unit {
+                        joint = x;
+                    }
+                }
+            }
+            joints.push(joint);
+        }
+        let tail = &parts[parts.len() - 1].0;
+        joints.push(tail[tail.len() - 1]);
+        let mut out = vec![joints[0]];
+        for (k, (part, _)) in parts.iter().enumerate() {
+            let last = part.len() - 1;
+            let (a, b) = (joints[k], joints[k + 1]);
+            let lead = (a.0 - part[0].0, a.1 - part[0].1);
+            let trail = (b.0 - part[last].0, b.1 - part[last].1);
+            for (i, p) in part.iter().enumerate().skip(1) {
+                let t = i as f64 / last as f64;
+                out.push((p.0 + lead.0 * (1.0 - t) + trail.0 * t, p.1 + lead.1 * (1.0 - t) + trail.1 * t));
+            }
+        }
+        let mut values = out.split_off(from - base);
+        // Ease out of the settled end, so the two parts meet without a step.
+        if let (Some(&end), true) = (self.done.get(from.wrapping_sub(1)), from > base) {
+            let was = out[from - base - 1];
+            let off = (end.0 - was.0, end.1 - was.1);
+            for (i, p) in values.iter_mut().enumerate() {
+                let t = ((i + 1) as f64 * gap / (EASE_PX * unit)).min(1.0);
+                let w = (1.0 - t) * (1.0 - t);
+                *p = (p.0 + off.0 * w, p.1 + off.1 * w);
+            }
+        }
+        (values, found)
+    }
+
+    /// The number of points at the start of `path` that will never change.
+    #[cfg(test)]
+    pub fn settled(&self) -> usize {
+        self.settled.len()
+    }
+
+    /// The assisted stroke. `ended` says the pen is up, which only changes the part near the end.
+    pub fn path(&self, ended: bool) -> Vec<Pt> {
+        let mut all = self.samples.clone();
+        all.extend(self.tip());
+        if all.len() < 3 {
+            return all;
+        }
+        let short = 2.0 * self.gap;
+        let from = self.done.len().max(self.head.unwrap_or(0));
+        let head = match self.head {
+            Some(h) => h,
+            None => cut_hook(&all, self.gap, self.hook()),
+        };
+        if ended {
+            let mut rev = all.clone();
+            rev.reverse();
+            let cut = cut_hook(&rev, self.gap, self.hook());
+            all.truncate(all.len() - cut.min(all.len() - from.min(all.len()) - 1));
+        }
+        let from = from.max(head).min(all.len() - 1);
+        let mut out = self.settled.clone();
+        let end = all[all.len() - 1];
+        for p in self.compute(&all, from).0 {
+            push_forward(&mut out, p, short);
+        }
+        // The path reaches the pointer even when the last step was a tiny one.
+        if out.last() != Some(&end) && out.len() > self.settled.len().max(1) {
+            out.pop();
+            out.push(end);
+        }
+        // A long stroke whose ends nearly meet is closed, so a circle is not left with a hole.
+        // Only the part that can still change bends towards the start.
+        if ended && self.gap * all.len() as f64 > CLOSE_PX * self.unit && dist(out[0], end) < 2.0 * self.hook() {
+            let last = out[out.len() - 1];
+            let off = (out[0].0 - last.0, out[0].1 - last.1);
+            let mut behind = 0.0;
+            let mut next = last;
+            for i in (self.settled.len().max(1)..out.len()).rev() {
+                behind += dist(out[i], next);
+                next = out[i];
+                let t = (behind / (EASE_PX * self.unit)).min(1.0);
+                let w = (1.0 - t) * (1.0 - t);
+                out[i] = (out[i].0 + off.0 * w, out[i].1 + off.1 * w);
+            }
+        }
+        out
+    }
+}
+
+/// The whole of `pts` assisted, given in image px. `strength` is 0..=100 and 0 returns the input.
+#[cfg(test)]
 pub fn smooth(pts: &[Pt], strength: i64, unit: f64, ended: bool) -> Vec<Pt> {
     if strength <= 0 || pts.len() < 3 {
         return pts.to_vec();
     }
-    let total = length(pts);
-    if total <= 0.0 {
-        return pts.to_vec();
+    let mut assist = Assist::new(strength, unit);
+    for &p in pts {
+        assist.push(p);
     }
-    let s = strength.min(100) as f64 / 100.0;
-    let (mut run, gap) = resample(pts, (STEP_PX * unit).max(total / MAX_POINTS));
-    let reach = HOOK_PX * s * unit;
-    let head = cut_hook(&run, gap, reach);
-    run.drain(..head);
-    if ended {
-        run.reverse();
-        let tail = cut_hook(&run, gap, reach);
-        run.drain(..tail);
-        run.reverse();
-    }
-    // A stroke that is one circle has no corners, however much it waves.
-    let round = circle_fit(&run).and_then(|(arc, r)| {
-        let tolerance = (TOLERANCE_PX * s * unit).min(ROUND_SHARE * r);
-        let w = trust(&run, &arc, WAVE_PX * s * unit / gap, tolerance, SOFT_SHARE);
-        (w > 0.0 && gap * (run.len() - 1) as f64 > 1.5 * std::f64::consts::PI * r).then_some((arc, w))
-    });
-    if let Some((arc, w)) = &round {
-        if *w >= 1.0 {
-            let mut out = forward(arc.clone(), 2.0 * gap);
-            // Ends that nearly meet are joined, so a circle is not left with a small hole.
-            if dist(out[0], out[out.len() - 1]) < reach {
-                out.push(out[0]);
-            }
-            return out;
-        }
-    }
-    let keep = corners(&run, gap, unit);
-    let parts: Vec<(Vec<Pt>, f64)> = keep.windows(2).map(|w| tidy(&run[w[0]..=w[1]], gap, s, unit)).collect();
-    if parts.is_empty() {
-        return run;
-    }
-    // Neighbouring runs must meet in one point.
-    let mut joints: Vec<Pt> = vec![parts[0].0[0]];
-    for pair in parts.windows(2) {
-        let (a, b) = (&pair[0], &pair[1]);
-        let (end, start) = (a.0[a.0.len() - 1], b.0[0]);
-        let mut joint = lerp(end, start, 0.5);
-        if a.1 >= 1.0 && b.1 >= 1.0 {
-            if let Some(x) = crossing(a.0[0], end, start, b.0[b.0.len() - 1]) {
-                if dist(x, joint) <= TOLERANCE_PX * s * unit {
-                    joint = x;
-                }
-            }
-        }
-        joints.push(joint);
-    }
-    let tail = &parts[parts.len() - 1].0;
-    joints.push(tail[tail.len() - 1]);
-    let mut out = vec![joints[0]];
-    for (k, (part, _)) in parts.iter().enumerate() {
-        let n = part.len() - 1;
-        let (from, to) = (joints[k], joints[k + 1]);
-        let lead = (from.0 - part[0].0, from.1 - part[0].1);
-        let trail = (to.0 - part[n].0, to.1 - part[n].1);
-        for (i, p) in part.iter().enumerate().skip(1) {
-            let t = i as f64 / n as f64;
-            out.push((p.0 + lead.0 * (1.0 - t) + trail.0 * t, p.1 + lead.1 * (1.0 - t) + trail.1 * t));
-        }
-    }
-    if let Some((arc, w)) = round {
-        if arc.len() == out.len() {
-            for (p, q) in out.iter_mut().zip(arc) {
-                *p = lerp(*p, q, w);
-            }
-        }
-    }
-    forward(out, 2.0 * gap)
+    assist.path(ended)
 }
 
 #[cfg(test)]
@@ -418,6 +562,26 @@ mod tests {
     use std::f64::consts::TAU;
 
     const DEF: i64 = 60;
+
+    /// Points spaced evenly along `pts`, with both ends kept. The second value is the spacing.
+    fn resample(pts: &[Pt], step: f64) -> (Vec<Pt>, f64) {
+        let total = length(pts);
+        let n = (total / step).ceil().max(1.0) as usize;
+        let gap = total / n as f64;
+        let mut out = vec![pts[0]];
+        let (mut i, mut before) = (1, 0.0);
+        for k in 1..n {
+            let want = k as f64 * gap;
+            while i < pts.len() - 1 && before + dist(pts[i - 1], pts[i]) < want {
+                before += dist(pts[i - 1], pts[i]);
+                i += 1;
+            }
+            let seg = dist(pts[i - 1], pts[i]).max(f64::EPSILON);
+            out.push(lerp(pts[i - 1], pts[i], ((want - before) / seg).clamp(0.0, 1.0)));
+        }
+        out.push(pts[pts.len() - 1]);
+        (out, gap)
+    }
 
     /// Points along `path` with the faults of a shaky hand: slow waves, jitter and uneven speed.
     fn shaky(path: &[Pt], wave: f64, jitter: f64) -> Vec<Pt> {
@@ -495,7 +659,9 @@ mod tests {
         let out = smooth(&raw, DEF, 1.0, true);
         let after = error(&out, &ideal);
         assert!(after < before / 3.0, "{after} of {before}");
-        let radii: Vec<f64> = out.iter().map(|&p| dist(p, (200.0, 200.0))).collect();
+        assert!(dist(out[0], out[out.len() - 1]) < 0.5, "not closed");
+        // The two ends stay where the hand put them, give or take the waves.
+        let radii: Vec<f64> = out[12..out.len() - 12].iter().map(|&p| dist(p, (200.0, 200.0))).collect();
         let spread = radii.iter().fold(0.0f64, |m, &r| m.max(r)) - radii.iter().fold(f64::MAX, |m, &r| m.min(r));
         assert!(spread < 8.0, "{spread}");
     }
@@ -581,11 +747,9 @@ mod tests {
     }
 
     #[test]
-    fn point_count_is_bounded() {
-        let raw = [(0.0, 0.0), (1e6, 0.0), (1e6, 1e6)];
-        assert!(smooth(&raw, DEF, 1.0, true).len() <= MAX_POINTS as usize + 2);
+    fn a_still_pointer_adds_nothing() {
         let still = [(3.0, 3.0); 5];
-        assert_eq!(smooth(&still, DEF, 1.0, true), still.to_vec());
+        assert_eq!(smooth(&still, DEF, 1.0, true), vec![(3.0, 3.0)]);
     }
 
     #[test]
@@ -603,6 +767,72 @@ mod tests {
             for (p, q) in a.iter().zip(&b) {
                 assert!(dist(*p, (q.0 * 2.0, q.1 * 2.0)) < 1e-6);
             }
+        }
+    }
+
+    fn strokes() -> Vec<Vec<Pt>> {
+        let oval: Vec<Pt> =
+            (0..=90).map(|i| (300.0 + 220.0 * (i as f64 / 90.0 * TAU).cos(), 200.0 + 110.0 * (i as f64 / 90.0 * TAU).sin())).collect();
+        let shapes: [&[Pt]; 5] = [
+            &[(0.0, 100.0), (900.0, 150.0)],
+            &[(0.0, 0.0), (200.0, 0.0), (200.0, 130.0), (0.0, 130.0), (0.0, 4.0)],
+            &[(0.0, 0.0), (130.0, 0.0), (0.0, 120.0), (130.0, 120.0)],
+            &circle((200.0, 200.0), 95.0),
+            &oval,
+        ];
+        let mut all: Vec<Vec<Pt>> = shapes.iter().map(|s| shaky(s, 7.0, 2.0)).collect();
+        // A fast hand, with events far apart.
+        all.push(all[0].iter().copied().step_by(9).collect());
+        all
+    }
+
+    fn same(a: &[Pt], b: &[Pt]) -> bool {
+        a.len() <= b.len() && a.iter().zip(b).all(|(p, q)| (p.0.to_bits(), p.1.to_bits()) == (q.0.to_bits(), q.1.to_bits()))
+    }
+
+    /// The furthest any point of `old` from `from` on is from the path `new`.
+    fn moved(old: &[Pt], from: usize, new: &[Pt]) -> f64 {
+        old[from..].iter().map(|&p| to_path(new, p)).fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn a_settled_part_never_changes_and_the_rest_moves_little() {
+        for raw in strokes() {
+            for (strength, unit) in [(25, 1.0), (DEF, 1.0), (100, 1.0), (DEF, 0.25)] {
+                let scaled: Vec<Pt> = raw.iter().map(|p| (p.0 * unit, p.1 * unit)).collect();
+                let mut assist = Assist::new(strength, unit);
+                let (mut settled, mut last): (Vec<Pt>, Vec<Pt>) = (Vec::new(), Vec::new());
+                for &p in &scaled {
+                    assist.push(p);
+                    let path = assist.path(false);
+                    assert!(same(&settled, &path), "the settled part changed at strength {strength}");
+                    if last.len() > settled.len() + 1 {
+                        let far = moved(&last, settled.len(), &path);
+                        assert!(far < 20.0 * unit, "the tail moved {far} at strength {strength}");
+                    }
+                    settled = path[..assist.settled()].to_vec();
+                    last = path;
+                }
+                let released = assist.path(true);
+                assert!(same(&settled, &released), "release changed the settled part at strength {strength}");
+                let far = moved(&last, settled.len(), &released);
+                assert!(far < 20.0 * unit, "release moved the tail {far} at strength {strength}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_short_part_near_the_pointer_can_change() {
+        let raw = shaky(&[(0.0, 100.0), (900.0, 150.0)], 7.0, 2.0);
+        for (strength, most) in [(25, 100.0), (DEF, 150.0), (100, 210.0)] {
+            let mut assist = Assist::new(strength, 1.0);
+            for &p in &raw {
+                assist.push(p);
+            }
+            let path = assist.path(false);
+            assert!(assist.settled() > 0, "nothing settled");
+            let open = length(&path[assist.settled() - 1..]);
+            assert!(open < most, "{open} px can still change at strength {strength}");
         }
     }
 }

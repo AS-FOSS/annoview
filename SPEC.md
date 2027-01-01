@@ -78,7 +78,10 @@ A line starting with "Differs" records a deliberate gap and its reason.
 
 - [x] Pencil: smoothed quadratic path, round caps and joins, single point draws a dot, width is the pen size.
 - [x] Pencil smoothing is a drawing assist for a shaky hand. It removes jitter and waviness while you draw.
-- [x] A run between sharp corners becomes a straight line or a round arc when it is close to one. A whole stroke that is nearly a circle becomes a circle.
+- [x] A run between sharp corners is pulled to a straight line or a round arc when it is close to one.
+- [x] Only the part near the pointer can change: the last 40 screen px at strength 1 up to 180 at strength 100. The rest is settled and never moves, also on release.
+- [x] The work for each new point does not grow with the length of the stroke.
+- [x] On release a stroke longer than 200 screen px whose ends nearly meet is closed by bending its last part.
 - [x] Corners of deliberate shapes stay. Dots, ticks and loops of handwriting keep their shape.
 - [x] A short hook at the start of a stroke is cut while drawing, and one at the end is cut on release.
 - [x] The tip may lag behind the pointer. A dashed line then joins them, and it is never part of the image.

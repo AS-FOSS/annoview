@@ -59,6 +59,7 @@ The Copy and Save buttons in the header bar do the same as `Ctrl+C` and `Ctrl+S`
 
 Right-click a tool button for its settings: size, smoothing, opacity, font, fill.
 The pencil helps a shaky hand: wobbly lines come out straight, round shapes come out round, and corners stay.
+Only the last bit of a stroke adjusts while you draw, and the rest stays put.
 A dashed line shows the pointer when the drawn tip lags behind it.
 Lower Smoothing to stay closer to your hand, or set it to 0 to turn it off.
 Settings are kept in `~/.config/annoview/settings.json`.
