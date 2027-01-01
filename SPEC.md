@@ -81,7 +81,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] A run between sharp corners is pulled to a straight line or a round arc when it is close to one.
 - [x] Only the part near the pointer can change: the last 40 screen px at strength 1 up to 300 at strength 100. A corner 70 px behind the pointer settles everything before it. A settled part never moves, also on release.
 - [x] The work for each new point does not grow with the length of the stroke.
-- [x] On release a stroke longer than 200 screen px whose ends nearly meet is closed by bending its last part.
+- [x] On release a stroke longer than 200 screen px that is round and whose ends nearly meet is closed by bending its last part.
 - [x] Corners of deliberate shapes stay. Dots, ticks and loops of handwriting keep their shape.
 - [x] A short hook at the start of a stroke is cut while drawing, and one at the end is cut on release.
 - [x] The tip may lag behind the pointer. A dashed line then joins them, and it is never part of the image.

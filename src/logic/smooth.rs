@@ -43,6 +43,8 @@ const SETTLE_EVERY: usize = 4;
 const CLOSE_PX: f64 = 200.0;
 /// Runs shorter than this are never pulled into a line or an arc.
 const SMALL_PX: f64 = 60.0;
+/// A stroke counts as a circle when it strays from one by less than this share of the radius.
+const ROUND_SHARE: f64 = 0.16;
 /// A line or arc is refused when the evened out stroke leaves it by this share of the tolerance.
 const SOFT_SHARE: f64 = 0.35;
 /// An arc is a stronger claim than a line, so it has to match closer.
@@ -516,18 +518,22 @@ impl Assist {
         }
         let from = from.max(head).min(all.len() - 1);
         let mut out = self.settled.clone();
-        let end = all[all.len() - 1];
-        for p in self.compute(&all, from).0 {
+        let values = self.compute(&all, from).0;
+        let end = values.last().copied().unwrap_or(all[all.len() - 1]);
+        for p in values {
             push_forward(&mut out, p, short);
         }
-        // The path reaches the pointer even when the last step was a tiny one.
+        // The path reaches its end even when the last step was a tiny one.
         if out.last() != Some(&end) && out.len() > self.settled.len().max(1) {
             out.pop();
             out.push(end);
         }
         // A long stroke whose ends nearly meet is closed, so a circle is not left with a hole.
         // Only the part that can still change bends towards the start.
-        if ended && self.gap * all.len() as f64 > CLOSE_PX * self.unit && dist(out[0], end) < 2.0 * self.hook() {
+        let round = |out: &[Pt]| {
+            circle_fit(out, out).is_some_and(|(arc, r)| out.iter().zip(arc).all(|(&p, q)| dist(p, q) < ROUND_SHARE * r))
+        };
+        if ended && self.gap * all.len() as f64 > CLOSE_PX * self.unit && dist(out[0], end) < 2.0 * self.hook() && round(&out) {
             let last = out[out.len() - 1];
             let off = (out[0].0 - last.0, out[0].1 - last.1);
             let mut behind = 0.0;
@@ -800,6 +806,8 @@ mod tests {
     fn a_settled_part_never_changes_and_the_rest_moves_little() {
         for raw in strokes() {
             for (strength, unit) in [(25, 1.0), (DEF, 1.0), (100, 1.0), (DEF, 0.25)] {
+                // A line or arc may pull the open part as far as the tolerance allows.
+                let most = (TOLERANCE_PX * strength as f64 / 100.0).max(20.0) * unit;
                 let scaled: Vec<Pt> = raw.iter().map(|p| (p.0 * unit, p.1 * unit)).collect();
                 let mut assist = Assist::new(strength, unit);
                 let (mut settled, mut last): (Vec<Pt>, Vec<Pt>) = (Vec::new(), Vec::new());
@@ -809,7 +817,7 @@ mod tests {
                     assert!(same(&settled, &path), "the settled part changed at strength {strength}");
                     if last.len() > settled.len() + 1 {
                         let far = moved(&last, settled.len(), &path);
-                        assert!(far < 20.0 * unit, "the tail moved {far} at strength {strength}");
+                        assert!(far < most, "the tail moved {far} at strength {strength}");
                     }
                     settled = path[..assist.settled()].to_vec();
                     last = path;
@@ -817,7 +825,7 @@ mod tests {
                 let released = assist.path(true);
                 assert!(same(&settled, &released), "release changed the settled part at strength {strength}");
                 let far = moved(&last, settled.len(), &released);
-                assert!(far < 20.0 * unit, "release moved the tail {far} at strength {strength}");
+                assert!(far < most, "release moved the tail {far} at strength {strength}");
             }
         }
     }
@@ -849,5 +857,28 @@ mod tests {
         assert!(assist.settled() > 0, "nothing settled");
         let far = path[..assist.settled()].iter().map(|p| p.0).fold(0.0, f64::max);
         assert!(far > 140.0, "settled only up to {far}");
+    }
+
+    #[test]
+    fn the_end_of_a_straightened_line_lies_on_it() {
+        // The pen is lifted at the top of a wave.
+        let raw: Vec<Pt> = (0..=160).map(|i| (i as f64 * 3.0, 100.0 + 8.0 * (i as f64 * 3.0 / 90.0 * TAU).sin())).collect();
+        let raw = &raw[..=158];
+        assert!((raw[158].1 - 100.0).abs() > 5.0);
+        for ended in [false, true] {
+            let out = smooth(raw, DEF, 1.0, ended);
+            let end = out[out.len() - 1];
+            assert!((end.1 - 100.0).abs() < 4.0, "{end:?}");
+        }
+    }
+
+    #[test]
+    fn an_oval_whose_ends_nearly_meet_is_not_bent_into_a_point() {
+        let mut oval: Vec<Pt> =
+            (0..=90).map(|i| (220.0 * (i as f64 / 90.0 * TAU).cos(), 110.0 * (i as f64 / 90.0 * TAU).sin())).collect();
+        oval.push((222.0, 16.0));
+        let out = smooth(&oval, DEF, 1.0, true);
+        let (first, last) = (out[0], out[out.len() - 1]);
+        assert!(dist(first, last) > 8.0, "closed: {first:?} {last:?}");
     }
 }

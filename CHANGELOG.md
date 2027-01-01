@@ -22,6 +22,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 - Undo keeps only the parts of the image an edit changed, so a long stroke on a large image no longer stores most of it twice.
 - Saving and copying a large image take a fraction of the time. The PNG files are somewhat larger.
 - A pencil stroke settles once a corner is passed, and the part that can still change is longer, so lines and circles come out smoother.
+- The end of a straightened stroke lies on its line, and only a round stroke is closed.
 - WebP images open. The wrapper now points at a loader list that includes the WebP loader.
 
 ## [2026.12.19]
