@@ -112,6 +112,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 
 - [x] Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, header buttons with the same actions.
 - [x] Each edit stores only the changed pixel rectangle, before and after.
+- [x] An edit keeps the 256 px blocks it changed, before and after.
 - [x] History is limited to 1.2 GB, oldest entries dropped first, always keeping the newest.
 - [x] A new edit clears redo.
 - [x] Undo and redo clear the selection and mark the image dirty.

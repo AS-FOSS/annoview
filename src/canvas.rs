@@ -1,7 +1,7 @@
 //! The editing canvas widget: GPU image, per-frame overlay, input, history and text entry.
 
 use crate::logic::line;
-use crate::logic::history::{History, Op, Patch, MAX_UNDO_BYTES};
+use crate::logic::history::{self, History, Op, MAX_UNDO_BYTES};
 use crate::logic::pixels::{self, Xform};
 use crate::logic::view;
 use crate::tiles::{Tiles, View};
@@ -700,8 +700,11 @@ impl Canvas {
                 cr.clip();
                 painter(&cr);
             }
-            let after = s.read(x0, y0, w, h);
-            s.history.push(Op::Patch(Patch { x: x0, y: y0, w, h, before, after }));
+            let stride = s.stride();
+            s.surface.flush();
+            let mut patches = Vec::new();
+            let _ = s.surface.with_data(|d| patches = history::changes(d, stride, x0, y0, w, h, &before));
+            s.history.push(Op::Patch(patches));
             s.tiles.changed(x0, y0, w, h);
             s.dirty = true;
         }
@@ -720,11 +723,13 @@ impl Canvas {
             let op = if forward { history.step_forward() } else { history.step_back() };
             match op {
                 None => return,
-                Some(Op::Patch(p)) => {
+                Some(Op::Patch(patches)) => {
                     let stride = surface.stride() as usize;
                     let mut data = surface.data().expect("surface data");
-                    p.apply(&mut data, stride, forward);
-                    tiles.changed(p.x, p.y, p.w, p.h);
+                    for p in patches {
+                        p.apply(&mut data, stride, forward);
+                        tiles.changed(p.x, p.y, p.w, p.h);
+                    }
                 }
                 Some(Op::Xform(x)) => xf = Some(if forward { *x } else { x.inverse() }),
             }
