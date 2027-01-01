@@ -1,5 +1,6 @@
 //! Cairo painting of strokes, shapes, text and tool icons.
 
+use crate::logic::smooth;
 use gtk::cairo::{self, Context, LineCap, LineJoin, Operator};
 use gtk::pango;
 use std::f64::consts::PI;
@@ -55,15 +56,24 @@ pub struct Item {
     pub pts: Vec<(f64, f64)>,
     pub p0: (f64, f64),
     pub p1: (f64, f64),
+    /// Smoothing strength of a pencil stroke, 0 is off.
+    pub smooth: i64,
+    /// Image px that cover one screen px when the stroke started.
+    pub unit: f64,
 }
 
 impl Item {
     pub fn new(kind: Tool, color: Rgb, fill: bool, width: f64, alpha: f64, p: (f64, f64)) -> Item {
-        Item { kind, color, fill, width, alpha, pts: vec![p], p0: p, p1: p }
+        Item { kind, color, fill, width, alpha, pts: vec![p], p0: p, p1: p, smooth: 0, unit: 1.0 }
     }
 
     pub fn is_freehand(&self) -> bool {
         matches!(self.kind, Tool::Pen | Tool::Hl)
+    }
+
+    /// The freehand points as painted. They stay within the bounds of the input points.
+    pub fn path(&self) -> Vec<(f64, f64)> {
+        smooth::smooth(&self.pts, self.smooth, self.unit)
     }
 
     pub fn bbox(&self) -> (f64, f64, f64, f64) {
@@ -88,7 +98,7 @@ pub fn paint_item(cr: &Context, it: &Item, multiply: bool) {
     cr.set_line_join(LineJoin::Round);
     cr.set_line_width(it.width);
     if it.is_freehand() {
-        let pts = &it.pts;
+        let pts = it.path();
         let hl = it.kind == Tool::Hl;
         if hl {
             cr.push_group();

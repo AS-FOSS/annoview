@@ -57,7 +57,9 @@ An image from stdin is saved in `~/Pictures/Screenshots`.
 Ctrl+S with no edits since the file was opened or saved writes nothing and says so.
 The Copy and Save buttons in the header bar do the same as `Ctrl+C` and `Ctrl+S`.
 
-Right-click a tool button for its settings: size, opacity, font, fill.
+Right-click a tool button for its settings: size, smoothing, opacity, font, fill.
+The pencil smooths out hand jitter as you draw and keeps sharp corners.
+Set Smoothing to 0 to turn it off.
 Settings are kept in `~/.config/annoview/settings.json`.
 
 ## Keys

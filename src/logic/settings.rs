@@ -18,6 +18,8 @@ pub struct Settings {
     pub font_family: String,
     pub font_size: i64,
     pub bold: bool,
+    /// Pencil smoothing strength, 0 is off.
+    pub pen_smooth: i64,
 }
 
 impl Default for Settings {
@@ -35,6 +37,7 @@ impl Default for Settings {
             font_family: "Sans".into(),
             font_size: 28,
             bold: false,
+            pen_smooth: 50,
         }
     }
 }
@@ -69,6 +72,7 @@ impl Settings {
         num("hl_alpha", &mut s.hl_alpha, 10, 100);
         num("shape_size", &mut s.shape_size, 1, 40);
         num("font_size", &mut s.font_size, 8, 400);
+        num("pen_smooth", &mut s.pen_smooth, 0, 100);
         if let Some(Value::String(sh)) = m.get("shape") {
             if SHAPES.contains(&sh.as_str()) {
                 s.shape = sh.clone();
@@ -101,6 +105,7 @@ impl Settings {
         m.insert("font_family".into(), self.font_family.clone().into());
         m.insert("font_size".into(), self.font_size.into());
         m.insert("bold".into(), self.bold.into());
+        m.insert("pen_smooth".into(), self.pen_smooth.into());
         let mut out = Vec::new();
         let fmt = serde_json::ser::PrettyFormatter::with_indent(b" ");
         let mut ser = serde_json::Serializer::with_formatter(&mut out, fmt);
@@ -137,10 +142,18 @@ mod tests {
     }
 
     #[test]
-    fn round_trip_is_identical_to_legacy_layout() {
+    fn round_trip_keeps_the_legacy_layout_and_adds_new_keys_last() {
         let s = Settings::from_json(OWNER);
-        assert_eq!(s.to_json(), OWNER);
+        let want = OWNER.replace("\n}", ",\n \"pen_smooth\": 50\n}");
+        assert_eq!(s.to_json(), want);
         assert_eq!(Settings::from_json(&s.to_json()), s);
+    }
+
+    #[test]
+    fn smoothing_defaults_on_and_can_be_off() {
+        assert_eq!(Settings::from_json(OWNER).pen_smooth, 50);
+        assert_eq!(Settings::from_json(r#"{"pen_smooth":0}"#).pen_smooth, 0);
+        assert_eq!(Settings::from_json(r#"{"pen_smooth":900}"#).pen_smooth, 100);
     }
 
     #[test]

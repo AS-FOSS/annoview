@@ -8,4 +8,5 @@ pub mod naming;
 pub mod palette;
 pub mod pixels;
 pub mod settings;
+pub mod smooth;
 pub mod view;

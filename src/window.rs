@@ -346,6 +346,7 @@ impl Win {
             "pen" => c.pen_size = v,
             "hl" => c.hl_size = v,
             "shape" => c.shape_size = v,
+            "smooth" => c.pen_smooth = v,
             _ => c.font_size = v,
         });
         self.apply_params();
@@ -631,7 +632,7 @@ impl Win {
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         let lbl = gtk::Label::new(Some(label));
         lbl.set_xalign(0.0);
-        lbl.set_size_request(70, -1);
+        lbl.set_size_request(80, -1);
         row.append(&lbl);
         let sc = gtk::Scale::with_range(gtk::Orientation::Horizontal, lo, hi, 1.0);
         sc.set_size_request(190, -1);
@@ -730,7 +731,10 @@ impl Win {
         let menu = key == "shape_menu";
         let s = self.ctx.settings.borrow().clone();
         let kids: Vec<gtk::Widget> = match key {
-            "pen" => vec![self.slider_row("Size", 1.0, 40.0, s.pen_size, |c, v| c.pen_size = v).upcast()],
+            "pen" => vec![
+                self.slider_row("Size", 1.0, 40.0, s.pen_size, |c, v| c.pen_size = v).upcast(),
+                self.slider_row("Smoothing", 0.0, 100.0, s.pen_smooth, |c, v| c.pen_smooth = v).upcast(),
+            ],
             "hl" => vec![
                 self.slider_row("Thickness", 4.0, 80.0, s.hl_size, |c, v| c.hl_size = v).upcast(),
                 self.slider_row("Opacity %", 10.0, 100.0, s.hl_alpha, |c, v| c.hl_alpha = v).upcast(),
@@ -896,6 +900,7 @@ impl Win {
             color,
             size: size as f64,
             hl_alpha: s.hl_alpha as f64 / 100.0,
+            smooth: s.pen_smooth,
             fill: s.fill,
             font_family: s.font_family.clone(),
             font_size: s.font_size as i32,

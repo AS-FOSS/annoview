@@ -22,6 +22,7 @@ pub struct Params {
     pub color: Rgb,
     pub size: f64,
     pub hl_alpha: f64,
+    pub smooth: i64,
     pub fill: bool,
     pub font_family: String,
     pub font_size: i32,
@@ -103,6 +104,7 @@ impl Default for State {
                 color: (1.0, 0.0, 0.0),
                 size: 5.0,
                 hl_alpha: 0.8,
+                smooth: 0,
                 fill: false,
                 font_family: "Sans".into(),
                 font_size: 28,
@@ -911,7 +913,11 @@ impl Canvas {
         match tool {
             Tool::Pen | Tool::Hl => {
                 let mut s = self.st();
-                let it = Item::new(tool, s.params.color, s.params.fill, s.params.size, s.params.hl_alpha, p);
+                let mut it = Item::new(tool, s.params.color, s.params.fill, s.params.size, s.params.hl_alpha, p);
+                if tool == Tool::Pen {
+                    it.smooth = s.params.smooth;
+                    it.unit = 1.0 / s.scale;
+                }
                 s.item = Some(it);
             }
             Tool::Text => self.start_text(p),
