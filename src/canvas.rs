@@ -277,6 +277,7 @@ impl Canvas {
         g.connect_drag_update(move |g, dx, dy| {
             if let Some(c) = w.upgrade() {
                 let st = g.current_event_state();
+                c.take_history(g, dx, dy);
                 c.drag_update(dx, dy, st.contains(gdk::ModifierType::SHIFT_MASK), st.contains(gdk::ModifierType::CONTROL_MASK));
             }
         });
@@ -1079,6 +1080,33 @@ impl Canvas {
         };
         if let Some(f) = self.cbs().on_pick {
             f(rgb);
+        }
+    }
+
+    /// Adds the pointer positions GTK folded into one motion event while a frame was drawn, so a
+    /// fast stroke keeps its shape.
+    fn take_history(&self, g: &gtk::GestureDrag, dx: f64, dy: f64) {
+        let sequence = g.current_sequence();
+        let Some(event) = g.last_event(sequence.as_ref()) else { return };
+        let Some((ex, ey)) = event.position() else { return };
+        use gtk::glib::translate::IntoGlib;
+        let past: Vec<(f64, f64)> = event
+            .history()
+            .iter()
+            .filter(|t| t.flags().contains(gdk::AxisFlags::X | gdk::AxisFlags::Y))
+            .map(|t| (t.axes()[gdk::AxisUse::X.into_glib() as usize], t.axes()[gdk::AxisUse::Y.into_glib() as usize]))
+            .collect();
+        let mut s = self.st();
+        if s.panning || past.is_empty() {
+            return;
+        }
+        // History is in surface coordinates, as is the event's own position.
+        let (x, y) = (s.w0.0 + dx - ex, s.w0.1 + dy - ey);
+        let (ox, oy, scale, dev) = (s.ox, s.oy, s.scale, s.dev);
+        if let Some(it) = s.item.as_mut().filter(|it| it.is_freehand()) {
+            for (hx, hy) in past {
+                add_point(it, view::to_img(ox, oy, scale, hx + x, hy + y), 0.7 / (scale * dev));
+            }
         }
     }
 

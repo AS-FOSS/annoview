@@ -18,6 +18,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 - Drawing no longer lags on long strokes and large images. A frame redraws only the changing end of the stroke, and an edit or undo uploads only the part of the image it changed.
 - Opening an image no longer makes a second full copy of it on the way.
+- A fast stroke keeps its shape when frames are slow, since the pointer positions GTK merges are read back.
 - WebP images open. The wrapper now points at a loader list that includes the WebP loader.
 
 ## [2026.12.19]
