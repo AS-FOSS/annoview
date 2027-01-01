@@ -1,5 +1,6 @@
 //! The editing canvas widget: GPU image, per-frame overlay, input, history and text entry.
 
+use crate::logic::encode;
 use crate::logic::line;
 use crate::logic::history::{self, History, Op, MAX_UNDO_BYTES};
 use crate::logic::pixels::{self, Xform};
@@ -197,6 +198,17 @@ glib::wrapper! {
     pub struct Canvas(ObjectSubclass<imp::Canvas>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+/// Writes `surface` as a PNG.
+pub fn write_surface(surface: &ImageSurface, out: impl std::io::Write) -> Result<(), String> {
+    surface.flush();
+    let (w, h, stride) = (surface.width(), surface.height(), surface.stride() as usize);
+    let mut res = Ok(());
+    surface
+        .with_data(|d| res = encode::png(out, d, stride, w, h).map_err(|e| e.to_string()))
+        .map_err(|e| e.to_string())?;
+    res
 }
 
 /// Extends a freehand stroke unless `p` is closer than `min` to its last point.
@@ -1287,7 +1299,7 @@ impl Canvas {
         };
         let res = (|| -> Result<(), String> {
             let mut f = std::io::BufWriter::new(std::fs::File::create(&tmp).map_err(|e| e.to_string())?);
-            s.surface.write_to_png(&mut f).map_err(|e| e.to_string())?;
+            write_surface(&s.surface, &mut f)?;
             std::io::Write::flush(&mut f).map_err(|e| e.to_string())?;
             std::fs::rename(&tmp, path).map_err(|e| e.to_string())
         })();

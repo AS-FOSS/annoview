@@ -20,6 +20,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 - Opening an image no longer makes a second full copy of it on the way.
 - A fast stroke keeps its shape when frames are slow, since the pointer positions GTK merges are read back.
 - Undo keeps only the parts of the image an edit changed, so a long stroke on a large image no longer stores most of it twice.
+- Saving and copying a large image take a fraction of the time. The PNG files are somewhat larger.
 - WebP images open. The wrapper now points at a loader list that includes the WebP loader.
 
 ## [2026.12.19]

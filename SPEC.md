@@ -149,6 +149,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 - [x] Save As and the Save button of the Save changes? dialog always write. Pending text is committed first and counts as an edit.
 - [x] An original is never overwritten.
 - [x] A non-PNG source saves as PNG with a `.png` extension.
+- [x] Save and Copy compress the PNG for speed, not for size, and leave out the alpha channel of an opaque image.
 - [x] A stdin image saves as a new file in the screenshots directory.
 - [x] Save writes `<path>.tmp` then renames, so a failed write leaves the target intact.
 - [x] A failed save shows `Save failed: <reason>` in the toast and keeps the image dirty.

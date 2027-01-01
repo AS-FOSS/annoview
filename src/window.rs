@@ -1079,7 +1079,7 @@ impl Win {
         self.canvas.commit_text();
         let surf = self.canvas.copy_surface();
         let mut png = Vec::new();
-        let ok = surf.write_to_png(&mut png).is_ok();
+        let ok = crate::canvas::write_surface(&surf, &mut png).is_ok();
         let w = self.clone();
         glib::spawn_future_local(async move {
             if ok {
