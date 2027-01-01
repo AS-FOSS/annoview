@@ -838,6 +838,27 @@ impl Canvas {
         cr.set_dash(&[], 0.0);
     }
 
+    /// A thin line from the assisted tip to the pointer, shown when they are apart. Screen space.
+    fn draw_tether(cr: &Context, s: &State, it: &Item) {
+        let (Some(&tip), Some(&at)) = (it.path().last(), it.pts.last()) else {
+            return;
+        };
+        let to_s = |p: (f64, f64)| (s.ox + p.0 * s.scale, s.oy + p.1 * s.scale);
+        let (a, b) = (to_s(tip), to_s(at));
+        if (b.0 - a.0).hypot(b.1 - a.1) < 3.0 {
+            return;
+        }
+        cr.set_line_width(1.0);
+        for (col, off) in [((0.0, 0.0, 0.0, 0.5), 0.0), ((1.0, 1.0, 1.0, 0.6), 3.0)] {
+            cr.set_source_rgba(col.0, col.1, col.2, col.3);
+            cr.set_dash(&[3.0, 3.0], off);
+            cr.move_to(a.0, a.1);
+            cr.line_to(b.0, b.1);
+            let _ = cr.stroke();
+        }
+        cr.set_dash(&[], 0.0);
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_overlay(&self, s: &State, snap: &gtk::Snapshot, w: f64, h: f64, ox: f64, oy: f64, hl_live: bool) {
         let live_item = s.item.as_ref().filter(|_| !hl_live);
@@ -848,6 +869,9 @@ impl Canvas {
         let cr = snap.append_cairo(&rect(0.0, 0.0, w, h));
         if let Some(it) = live_item.filter(|it| it.kind == Tool::Line) {
             Self::draw_guide(&cr, s, it, w, h);
+        }
+        if let Some(it) = live_item.filter(|it| it.kind == Tool::Pen && it.smooth > 0) {
+            Self::draw_tether(&cr, s, it);
         }
         let _ = cr.save();
         self.image_space(&cr, s, ox, oy);
@@ -1038,7 +1062,8 @@ impl Canvas {
             return;
         }
         let item = self.st().item.take();
-        if let Some(it) = item {
+        if let Some(mut it) = item {
+            it.ended = true;
             if !(it.kind.is_shape() && it.p0 == it.p1) {
                 self.commit(it.bbox(), move |cr| paint::paint_item(cr, &it, true));
             }

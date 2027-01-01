@@ -3,7 +3,9 @@
 use crate::logic::smooth;
 use gtk::cairo::{self, Context, LineCap, LineJoin, Operator};
 use gtk::pango;
+use std::cell::RefCell;
 use std::f64::consts::PI;
+use std::rc::Rc;
 
 pub type Rgb = (f64, f64, f64);
 
@@ -45,6 +47,8 @@ impl Tool {
     }
 }
 
+type CachedPath = (usize, bool, Rc<Vec<(f64, f64)>>);
+
 /// A stroke or shape being drawn, or about to be committed.
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -60,25 +64,38 @@ pub struct Item {
     pub smooth: i64,
     /// Image px that cover one screen px when the stroke started.
     pub unit: f64,
+    /// The pen is up, so the far end of the stroke is final.
+    pub ended: bool,
+    /// The last painted path, with the point count and pen state it was made from.
+    cache: RefCell<Option<CachedPath>>,
 }
 
 impl Item {
     pub fn new(kind: Tool, color: Rgb, fill: bool, width: f64, alpha: f64, p: (f64, f64)) -> Item {
-        Item { kind, color, fill, width, alpha, pts: vec![p], p0: p, p1: p, smooth: 0, unit: 1.0 }
+        Item { kind, color, fill, width, alpha, pts: vec![p], p0: p, p1: p, smooth: 0, unit: 1.0, ended: false, cache: RefCell::new(None) }
     }
 
     pub fn is_freehand(&self) -> bool {
         matches!(self.kind, Tool::Pen | Tool::Hl)
     }
 
-    /// The freehand points as painted. They stay within the bounds of the input points.
-    pub fn path(&self) -> Vec<(f64, f64)> {
-        smooth::smooth(&self.pts, self.smooth, self.unit)
+    /// The freehand points as painted.
+    /// One frame asks for it more than once, so it is kept until the stroke changes.
+    pub fn path(&self) -> Rc<Vec<(f64, f64)>> {
+        if let Some((n, ended, path)) = self.cache.borrow().as_ref() {
+            if (*n, *ended) == (self.pts.len(), self.ended) {
+                return path.clone();
+            }
+        }
+        let path = Rc::new(smooth::smooth(&self.pts, self.smooth, self.unit, self.ended));
+        *self.cache.borrow_mut() = Some((self.pts.len(), self.ended, path.clone()));
+        path
     }
 
     pub fn bbox(&self) -> (f64, f64, f64, f64) {
         let pad = self.width * 1.5 + 2.0;
-        let pts: Vec<(f64, f64)> = if self.is_freehand() { self.pts.clone() } else { vec![self.p0, self.p1] };
+        // A fitted arc can bulge past the input points, so the painted path is measured.
+        let pts = if self.is_freehand() { self.path() } else { Rc::new(vec![self.p0, self.p1]) };
         let xs = pts.iter().map(|p| p.0);
         let ys = pts.iter().map(|p| p.1);
         (

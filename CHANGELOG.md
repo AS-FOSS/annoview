@@ -8,7 +8,7 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ### Added
 
-- The pencil smooths out hand jitter while you draw and keeps corners. The Smoothing slider sets the strength from 0 (off) to 100. The default is 50.
+- The pencil has a drawing assist for a shaky hand. It removes jitter and waviness, straightens near-straight runs, rounds near-circles and keeps corners. The Smoothing slider sets the strength from 0 (off) to 100. The default is 60.
 - AVIF, HEIC, HEIF and JPEG XL images open. SVG and ICO are now in the folder list and the desktop file.
 - `nix flake check` opens a sample of every format with the packaged program.
 

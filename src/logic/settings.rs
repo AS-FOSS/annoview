@@ -18,7 +18,7 @@ pub struct Settings {
     pub font_family: String,
     pub font_size: i64,
     pub bold: bool,
-    /// Pencil smoothing strength, 0 is off.
+    /// Pencil drawing assist strength, 0 is off.
     pub pen_smooth: i64,
 }
 
@@ -37,7 +37,7 @@ impl Default for Settings {
             font_family: "Sans".into(),
             font_size: 28,
             bold: false,
-            pen_smooth: 50,
+            pen_smooth: 60,
         }
     }
 }
@@ -144,14 +144,14 @@ mod tests {
     #[test]
     fn round_trip_keeps_the_legacy_layout_and_adds_new_keys_last() {
         let s = Settings::from_json(OWNER);
-        let want = OWNER.replace("\n}", ",\n \"pen_smooth\": 50\n}");
+        let want = OWNER.replace("\n}", ",\n \"pen_smooth\": 60\n}");
         assert_eq!(s.to_json(), want);
         assert_eq!(Settings::from_json(&s.to_json()), s);
     }
 
     #[test]
     fn smoothing_defaults_on_and_can_be_off() {
-        assert_eq!(Settings::from_json(OWNER).pen_smooth, 50);
+        assert_eq!(Settings::from_json(OWNER).pen_smooth, 60);
         assert_eq!(Settings::from_json(r#"{"pen_smooth":0}"#).pen_smooth, 0);
         assert_eq!(Settings::from_json(r#"{"pen_smooth":900}"#).pen_smooth, 100);
     }

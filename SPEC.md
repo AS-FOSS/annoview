@@ -77,9 +77,12 @@ A line starting with "Differs" records a deliberate gap and its reason.
 ## Tools
 
 - [x] Pencil: smoothed quadratic path, round caps and joins, single point draws a dot, width is the pen size.
-- [x] Pencil smoothing evens out hand jitter while drawing. The line under the pointer is the line that is saved.
-- [x] Smoothing keeps both ends of a stroke and corners that turn more than 65 degrees. Dots and short ticks stay.
-- [x] Smoothing is measured in screen px, so it acts the same at every zoom. It never moves a point more than 0.12 screen px per strength step.
+- [x] Pencil smoothing is a drawing assist for a shaky hand. It removes jitter and waviness while you draw.
+- [x] A run between sharp corners becomes a straight line or a round arc when it is close to one. A whole stroke that is nearly a circle becomes a circle.
+- [x] Corners of deliberate shapes stay. Dots, ticks and loops of handwriting keep their shape.
+- [x] A short hook at the start of a stroke is cut while drawing, and one at the end is cut on release.
+- [x] The tip may lag behind the pointer. A dashed line then joins them, and it is never part of the image.
+- [x] All sizes are screen px, so smoothing acts the same at every zoom. Strength 0 leaves the points as drawn.
 - [x] Highlighter: width is hl size, painted as a group with multiply blend at the stroke's own alpha, alpha stored per stroke.
 - [x] Points closer than `0.7 / (scale * monitor scale)` image px are skipped.
 - [x] Line, rectangle, ellipse, triangle: drag from corner to corner, stroke width is shape size, optional fill with the same color.
@@ -179,7 +182,7 @@ A line starting with "Differs" records a deliberate gap and its reason.
 ## Settings
 
 - [x] File is `~/.config/annoview/settings.json` (GLib user config dir).
-- [x] Keys and defaults: `pen_rgb` `#xxxxxx` (palette 22), `hl_rgb` (palette 67), `pen_size` 5, `hl_size` 24, `hl_alpha` 80, `shape_size` 4, `shape` `rect`, `fill` false, `font_family` `Sans`, `font_size` 28, `bold` false, `pen_smooth` 50.
+- [x] Keys and defaults: `pen_rgb` `#xxxxxx` (palette 22), `hl_rgb` (palette 67), `pen_size` 5, `hl_size` 24, `hl_alpha` 80, `shape_size` 4, `shape` `rect`, `fill` false, `font_family` `Sans`, `font_size` 28, `bold` false, `pen_smooth` 60.
 - [x] Unknown keys are dropped. A missing or malformed file gives defaults.
 - [x] A bad color string falls back to its default. A bad shape name falls back to `rect`.
 - [x] Saved after a 600 ms pause and when a clean window closes.
