@@ -6,6 +6,8 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 
 ## [Unreleased]
 
+## [2027.01.01]
+
 ### Added
 
 - The pencil has a drawing assist for a shaky hand. It removes jitter and waviness, straightens near-straight runs, rounds near-circles and keeps corners. The Smoothing slider sets the strength from 0 (off) to 100. The default is 60.
@@ -71,7 +73,8 @@ Releases use date versions: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`.
 - `SHOTNOTE_TIMING=1` prints the time to the first painted frame and exits.
 - Desktop entry for png, jpeg, webp, gif, bmp and tiff.
 
-[Unreleased]: https://github.com/AS-FOSS/annoview/compare/v2026.12.19...HEAD
+[Unreleased]: https://github.com/AS-FOSS/annoview/compare/v2027.01.01...HEAD
+[2027.01.01]: https://github.com/AS-FOSS/annoview/releases/tag/v2027.01.01
 [2026.12.19]: https://github.com/AS-FOSS/annoview/releases/tag/v2026.12.19
 [2026.12.14]: https://github.com/sadigaxund/annoview/releases/tag/v2026.12.14
 [2026.11.27]: https://github.com/sadigaxund/shotnote/releases/tag/v2026.11.27

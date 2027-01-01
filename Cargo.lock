@@ -16,7 +16,7 @@ checksum = "50728490b66730cd4c31f60e94bcc7e28cbbecd088a0896fa4356eae549dbcaf"
 
 [[package]]
 name = "annoview"
-version = "2026.12.19"
+version = "2027.1.1"
 dependencies = [
  "cairo-rs",
  "gtk4",

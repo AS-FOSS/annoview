@@ -20,7 +20,7 @@
     in {
       packages.${system}.default = pkgs.rustPlatform.buildRustPackage {
         pname = "annoview";
-        version = "2026.12.19";
+        version = "2027.01.01";
         src = lib.cleanSourceWith {
           src = ./.;
           filter = path: type:
